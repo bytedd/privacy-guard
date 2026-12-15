@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "internal_corp_domain",
+      "name": "公司内网域名",
+      "category": "内部资产",
+      "pattern": "\\b[a-zA-Z0-9-]+\\.(?:internal|corp|intra)\\.[a-zA-Z0-9.-]+\\b",
+      "placeholder": "CORP_DOMAIN",
+      "style": "placeholder",
+      "priority": 72,
+      "enabled": true
+    },
+    {
+      "id": "custom_employee_id",
+      "name": "员工工号",
+      "category": "个人隐私",
+      "pattern": "\\bEMP-\\d{6}\\b",
+      "placeholder": "EMP_ID",
+      "style": "placeholder",
+      "priority": 65,
+      "enabled": true
+    }
+  ]
+}

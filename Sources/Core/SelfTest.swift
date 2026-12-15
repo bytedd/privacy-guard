@@ -1,0 +1,217 @@
+import Foundation
+
+enum SelfTestRunner {
+    static func run() -> Int32 {
+        let engine = RuleEngine(externalRulePath: "/nonexistent/pii-rules.json")
+        let scanner = ScannerService(ruleEngine: engine)
+
+        struct Case {
+            let name: String
+            let input: String
+            let expectSensitive: Bool
+            let expectedSubstrings: [String]
+            let forbiddenSubstrings: [String]
+        }
+
+        let cases: [Case] = [
+            Case(
+                name: "手机号与重复一致性",
+                input: "联系张三 13812345678，备用还是 13812345678，邮箱 test.user@company.com",
+                expectSensitive: true,
+                expectedSubstrings: ["138****5678", "[EMAIL_1]"],
+                forbiddenSubstrings: ["13812345678", "test.user@company.com"]
+            ),
+            Case(
+                name: "OpenAI API Key 与数据库连接串优先级",
+                input: "OPENAI_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz123456 DB=mysql://admin:SuperSecret99@10.20.30.40:3306/prod",
+                expectSensitive: true,
+                expectedSubstrings: ["[API_KEY_1]", "[DB_URI_1]"],
+                forbiddenSubstrings: ["sk-proj-abcdefghijklmnopqrstuvwxyz123456", "SuperSecret99", "10.20.30.40"]
+            ),
+            Case(
+                name: "合法身份证号校验通过（GB 11643-1999）",
+                input: "证件号 11010519491231002X",
+                expectSensitive: true,
+                expectedSubstrings: ["110105********002X"],
+                forbiddenSubstrings: ["11010519491231002X"]
+            ),
+            Case(
+                name: "非法校验位假身份证号不误报",
+                input: "伪造编号 110101199001011234 不应触发脱敏",
+                expectSensitive: false,
+                expectedSubstrings: ["110101199001011234"],
+                forbiddenSubstrings: ["********"]
+            ),
+            Case(
+                name: "合法银行卡 Luhn 校验与假订单号过滤",
+                input: "真实卡号 6222020200001234562 假单号 6222020200001234561",
+                expectSensitive: true,
+                expectedSubstrings: ["6222********4562", "6222020200001234561"],
+                forbiddenSubstrings: ["6222020200001234562"]
+            ),
+            Case(
+                name: "内网 IP 命中与回环/子网掩码忽略",
+                input: "节点 192.168.10.25 掩码 255.255.255.0 回环 127.0.0.1",
+                expectSensitive: true,
+                expectedSubstrings: ["[IP_ADDR_1]", "255.255.255.0", "127.0.0.1"],
+                forbiddenSubstrings: ["192.168.10.25"]
+            ),
+            Case(
+                name: "含 Emoji 多字节 UTF-16 坐标与高亮对齐",
+                input: "🔒紧急联系人📱 13988887777 📧 dev@example.org",
+                expectSensitive: true,
+                expectedSubstrings: ["🔒紧急联系人📱 139****7777 📧 [EMAIL_1]"],
+                forbiddenSubstrings: ["13988887777", "dev@example.org"]
+            ),
+            Case(
+                name: "普通技术文本无误报",
+                input: "今天下午三点在会议室讨论 Go 微服务架构设计与分布式事务方案。",
+                expectSensitive: false,
+                expectedSubstrings: ["Go 微服务架构设计"],
+                forbiddenSubstrings: ["[PHONE", "[API_KEY", "[EMAIL"]
+            )
+        ]
+
+        var passed = 0
+        for testCase in cases {
+            let result = scanner.scan(testCase.input, checkHotReload: false)
+            var ok = (result.hasSensitiveData == testCase.expectSensitive)
+            for sub in testCase.expectedSubstrings where !result.redactedText.contains(sub) {
+                ok = false
+            }
+            for sub in testCase.forbiddenSubstrings where result.redactedText.contains(sub) {
+                ok = false
+            }
+            // Verify UTF-16 highlight span integrity on both original and redacted strings
+            let origNS = testCase.input as NSString
+            let redNS = result.redactedText as NSString
+            for span in result.matches {
+                let oRange = NSRange(location: span.startUTF16, length: span.lengthUTF16)
+                let rRange = NSRange(location: span.redactedStartUTF16, length: span.redactedLengthUTF16)
+                if NSMaxRange(oRange) > origNS.length || origNS.substring(with: oRange) != span.matchedText {
+                    ok = false
+                }
+                if NSMaxRange(rRange) > redNS.length || redNS.substring(with: rRange) != span.replacementText {
+                    ok = false
+                }
+            }
+            if ok {
+                passed += 1
+                print("[PASS] \(testCase.name)")
+            } else {
+                fputs("[FAIL] \(testCase.name)\n  output: \(result.redactedText)\n", stderr)
+            }
+        }
+
+        // Test UTF-8 safe prefix slicing across multi-byte CJK & Emoji boundaries
+        let boundarySample = "🔒手机13812345678尾部文本"
+        let (pref, suff) = ClipboardMonitor.splitPrefixByUTF8Bytes(boundarySample, maxBytes: 12)
+        if pref.utf8.count <= 12 && (pref + suff) == boundarySample && !pref.isEmpty && !suff.isEmpty {
+            passed += 1
+            print("[PASS] 超长文本 UTF-8 多字节前段安全切片")
+        } else {
+            fputs("[FAIL] 超长文本 UTF-8 多字节前段安全切片\n", stderr)
+        }
+
+        // UI & State QA tests (MainViewModel navigation, filters, sandbox, mode & pause state)
+        let uiChecksPassed = runViewModelQATests(scanner: scanner)
+        if uiChecksPassed {
+            passed += 1
+            print("[PASS] 主界面状态机、5 分页切换、搜索筛选与沙盒联动测试")
+        } else {
+            fputs("[FAIL] 主界面状态机、5 分页切换、搜索筛选与沙盒联动测试\n", stderr)
+        }
+
+        let total = cases.count + 2
+        print("Self-test summary: \(passed)/\(total) passed.")
+        return passed == total ? 0 : 1
+    }
+
+    private static func runViewModelQATests(scanner: ScannerService) -> Bool {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("privacy-guard-selftest-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let configStore = ConfigStore(directory: tempDir.appendingPathComponent("config", isDirectory: true))
+        let appDiscovery = AppDiscovery(configStore: configStore)
+        let auditLogger = AuditLogger(logDirectory: tempDir.appendingPathComponent("logs", isDirectory: true))
+        let monitor = ClipboardMonitor(
+            scanner: scanner,
+            configStore: configStore,
+            appDiscovery: appDiscovery,
+            auditLogger: auditLogger
+        )
+        let vm = MainViewModel(
+            configStore: configStore,
+            scanner: scanner,
+            appDiscovery: appDiscovery,
+            monitor: monitor,
+            auditLogger: auditLogger
+        )
+
+        // 1. All 5 tabs selectable and update activeTab cleanly
+        for tab in MainTab.allCases {
+            vm.selectedTab = tab
+            vm.refreshForActiveTab()
+            guard vm.activeTab == tab else { return false }
+        }
+
+        // 2. Guard pause / resume / toggle
+        vm.setGuardEnabled(true)
+        guard vm.isGuardActive else { return false }
+        vm.togglePause5Minutes()
+        guard vm.remainingPauseSeconds > 0, !vm.isGuardActive else { return false }
+        vm.togglePause5Minutes()
+        guard vm.remainingPauseSeconds == 0, vm.isGuardActive else { return false }
+
+        // 3. Mode & max scan size switching
+        vm.setMode(.silentRedact)
+        guard vm.mode == .silentRedact else { return false }
+        vm.setMaxScanSizeKB(5120)
+        guard vm.maxScanSizeKB == 5120 else { return false }
+
+        // 4. Rule category filter
+        vm.selectedRuleCategory = "密钥凭证"
+        guard !vm.filteredRules.isEmpty, vm.filteredRules.allSatisfy({ $0.category == "密钥凭证" }) else { return false }
+        vm.selectedRuleCategory = "全部"
+        guard vm.filteredRules.count == vm.ruleItems.count else { return false }
+
+        // 5. Sandbox live redaction
+        vm.sandboxInput = "测试 13912345678"
+        vm.runSandboxScan()
+        guard !vm.sandboxSummaries.isEmpty else { return false }
+        vm.sandboxInput = "纯普通文本"
+        vm.runSandboxScan()
+        guard vm.sandboxSummaries.isEmpty else { return false }
+
+        // 6. External custom rules CRUD round-trip
+        let extPath = tempDir.appendingPathComponent("pii-rules.json").path
+        let extEngine = RuleEngine(externalRulePath: extPath)
+        let customRule = PIIRule(
+            id: "test_emp_id",
+            name: "测试工号",
+            category: "个人隐私",
+            pattern: #"\bEMP-\d{6}\b"#,
+            placeholder: "EMP_ID",
+            style: .placeholder,
+            priority: 65,
+            enabled: true
+        )
+        do {
+            try extEngine.saveExternalRules([customRule])
+            let loaded = extEngine.loadExternalRules()
+            guard loaded.count == 1, loaded.first?.id == "test_emp_id" else { return false }
+            let extScanner = ScannerService(ruleEngine: extEngine)
+            let res = extScanner.scan("工号 EMP-123456", checkHotReload: false)
+            guard res.hasSensitiveData, res.redactedText.contains("[EMP_ID_1]") else { return false }
+            try extEngine.saveExternalRules([])
+            guard extEngine.loadExternalRules().isEmpty else { return false }
+        } catch {
+            return false
+        }
+
+        return true
+    }
+}
