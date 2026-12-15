@@ -7,9 +7,9 @@ enum GuardMode: String, Codable, CaseIterable {
     var displayName: String {
         switch self {
         case .popupConfirm:
-            return "弹窗确认（默认）"
+            return L10n.t("弹窗确认（默认）", "Popup Confirm (Default)")
         case .silentRedact:
-            return "静默自动脱敏"
+            return L10n.t("静默自动脱敏", "Silent Auto-Redact")
         }
     }
 }
@@ -85,7 +85,7 @@ struct ScanResult: Codable, Equatable {
     let summaries: [ScanFindingSummary]
 
     var summaryDescription: String {
-        summaries.map { "\($0.ruleName) ×\($0.count)" }.joined(separator: "，")
+        L10n.summaryDescription(for: summaries)
     }
 }
 

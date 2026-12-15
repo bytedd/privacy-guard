@@ -37,7 +37,7 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        panel.title = "PrivacyGuard — 敏感信息拦截确认"
+        panel.title = L10n.t("PrivacyGuard — 敏感信息拦截确认", "PrivacyGuard — Sensitive Data Intercepted")
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
@@ -55,12 +55,15 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
         iconView.image = IconLoader.appIcon()
         iconView.imageScaling = .scaleProportionallyUpOrDown
 
-        let titleLabel = NSTextField(labelWithString: "检测到剪贴板包含敏感信息（已临时保护剪贴板）")
+        let titleLabel = NSTextField(labelWithString: L10n.t("检测到剪贴板包含敏感信息（已临时保护剪贴板）", "Sensitive data detected in clipboard (temporarily protected)"))
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
 
         let detailLabel = NSTextField(
-            labelWithString: "目标应用：\(appName) (\(appBundleID))   ·   命中规则：\(result.summaryDescription)"
+            labelWithString: L10n.t(
+                "目标应用：\(appName) (\(appBundleID))   ·   命中规则：\(result.summaryDescription)",
+                "Target App: \(appName) (\(appBundleID))   ·   Matched: \(result.summaryDescription)"
+            )
         )
         detailLabel.translatesAutoresizingMaskIntoConstraints = false
         detailLabel.font = NSFont.systemFont(ofSize: 12, weight: .regular)
@@ -87,8 +90,8 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
             fgColor: NSColor.systemGreen
         )
 
-        let originalBox = makeTextContainer(title: "原文（红色高亮为敏感内容）", attributedText: origAttr, accentColor: .systemRed)
-        let redactedBox = makeTextContainer(title: "脱敏后（绿色高亮为替换内容）", attributedText: redAttr, accentColor: .systemGreen)
+        let originalBox = makeTextContainer(title: L10n.t("原文（红色高亮为敏感内容）", "Original (sensitive data highlighted in red)"), attributedText: origAttr, accentColor: .systemRed)
+        let redactedBox = makeTextContainer(title: L10n.t("脱敏后（绿色高亮为替换内容）", "Redacted (replacements highlighted in green)"), attributedText: redAttr, accentColor: .systemGreen)
 
         let stack = NSStackView(views: [originalBox, redactedBox])
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -97,24 +100,24 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
         stack.spacing = 12
 
         // Buttons
-        let pauseBtn = NSButton(title: "暂停防护 5 分钟 (⌘P)", target: self, action: #selector(onPause))
+        let pauseBtn = NSButton(title: L10n.t("暂停防护 5 分钟 (⌘P)", "Pause 5 min (⌘P)"), target: self, action: #selector(onPause))
         pauseBtn.translatesAutoresizingMaskIntoConstraints = false
         pauseBtn.bezelStyle = .rounded
         pauseBtn.keyEquivalent = "p"
         pauseBtn.keyEquivalentModifierMask = [.command]
-        pauseBtn.toolTip = "临时暂停剪贴板防护 5 分钟（快捷键：⌘P）"
+        pauseBtn.toolTip = L10n.t("临时暂停剪贴板防护 5 分钟（快捷键：⌘P）", "Pause clipboard protection for 5 minutes (Shortcut: ⌘P)")
 
-        let allowBtn = NSButton(title: "本次放行原文 (Esc)", target: self, action: #selector(onAllowOnce))
+        let allowBtn = NSButton(title: L10n.t("本次放行原文 (Esc)", "Allow Once (Esc)"), target: self, action: #selector(onAllowOnce))
         allowBtn.translatesAutoresizingMaskIntoConstraints = false
         allowBtn.bezelStyle = .rounded
         allowBtn.keyEquivalent = "\u{1b}" // Esc
-        allowBtn.toolTip = "恢复原始文本并放行 10 分钟（快捷键：Esc）"
+        allowBtn.toolTip = L10n.t("恢复原始文本并放行 10 分钟（快捷键：Esc）", "Restore original text and allow for 10 minutes (Shortcut: Esc)")
 
-        let replaceBtn = NSButton(title: "保持脱敏文本（推荐） ⏎", target: self, action: #selector(onReplace))
+        let replaceBtn = NSButton(title: L10n.t("保持脱敏文本（推荐） ⏎", "Keep Redacted (Recommended) ⏎"), target: self, action: #selector(onReplace))
         replaceBtn.translatesAutoresizingMaskIntoConstraints = false
         replaceBtn.bezelStyle = .rounded
         replaceBtn.keyEquivalent = "\r" // Enter
-        replaceBtn.toolTip = "保留已脱敏文本在剪贴板中（快捷键：Return / ⌘W）"
+        replaceBtn.toolTip = L10n.t("保留已脱敏文本在剪贴板中（快捷键：Return / ⌘W）", "Keep redacted text in clipboard (Shortcut: Return / ⌘W)")
 
         contentView.addSubview(iconView)
         contentView.addSubview(titleLabel)
@@ -194,7 +197,10 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
         }
         let safeRange = nsText.rangeOfComposedCharacterSequences(for: NSRange(location: 0, length: maxPreviewUTF16Length))
         let prefix = nsText.substring(with: safeRange)
-        let notice = "\n\n[...内容过长，弹窗仅预览前 \(safeRange.length) 字符；剪贴板操作将保留完整文本...]"
+        let notice = L10n.t(
+            "\n\n[...内容过长，弹窗仅预览前 \(safeRange.length) 字符；剪贴板操作将保留完整文本...]",
+            "\n\n[...Text truncated to first \(safeRange.length) chars in preview; clipboard action preserves full text...]"
+        )
         let clippedRanges = ranges.filter { $0.location >= 0 && NSMaxRange($0) <= safeRange.length }
         return (prefix + notice, clippedRanges)
     }

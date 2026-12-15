@@ -9,7 +9,7 @@ final class MenuBarPopoverViewModel: ObservableObject {
     @Published var monitoredAppCount: Int = 0
     @Published var ruleCount: Int = 0
     @Published var externalRulesLoaded: Bool = false
-    @Published var lastEventSummary: String = "暂无拦截记录"
+    @Published var lastEventSummary: String = ""
 
     var onToggleEnabled: ((Bool) -> Void)?
     var onTogglePause5Min: (() -> Void)?
@@ -26,13 +26,15 @@ final class MenuBarPopoverViewModel: ObservableObject {
     }
 
     var statusText: String {
-        if !isEnabled { return "防护已关闭" }
+        if !isEnabled { return L10n.t("防护已关闭", "Protection Off") }
         if remainingPauseSeconds > 0 {
             let m = remainingPauseSeconds / 60
             let s = remainingPauseSeconds % 60
-            return String(format: "已暂停 · 剩余 %d:%02d", m, s)
+            return L10n.isEnglish
+                ? String(format: "Paused · %d:%02d left", m, s)
+                : String(format: "已暂停 · 剩余 %d:%02d", m, s)
         }
-        return "实时防护中"
+        return L10n.t("实时防护中", "Real-Time Protection Active")
     }
 
     var statusSymbol: String {
@@ -50,6 +52,7 @@ final class MenuBarPopoverViewModel: ObservableObject {
 
 struct MenuBarPopoverView: View {
     @ObservedObject var vm: MenuBarPopoverViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
@@ -85,12 +88,12 @@ struct MenuBarPopoverView: View {
             }
 
             // 2. Interception Mode Segmented Switcher
-            Picker("拦截方式", selection: Binding(
+            Picker(l10n.t("拦截方式", "Interception Mode"), selection: Binding(
                 get: { vm.mode },
                 set: { vm.onSelectMode?($0) }
             )) {
-                Text("弹窗确认").tag(GuardMode.popupConfirm)
-                Text("静默脱敏").tag(GuardMode.silentRedact)
+                Text(l10n.t("弹窗确认", "Popup Confirm")).tag(GuardMode.popupConfirm)
+                Text(l10n.t("静默脱敏", "Silent Redact")).tag(GuardMode.silentRedact)
             }
             .labelsHidden()
             .pickerStyle(.segmented)
@@ -100,10 +103,15 @@ struct MenuBarPopoverView: View {
             // 3. Compact Status Strip
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.sm) {
-                    Label("监控 \(vm.monitoredAppCount) 个应用", systemImage: "app.badge.checkmark")
+                    Label(
+                        l10n.t("监控 \(vm.monitoredAppCount) 个应用", "\(vm.monitoredAppCount) Apps"),
+                        systemImage: "app.badge.checkmark"
+                    )
                     Spacer()
                     Label(
-                        vm.externalRulesLoaded ? "\(vm.ruleCount) 条规则（含外部）" : "\(vm.ruleCount) 条内置规则",
+                        vm.externalRulesLoaded
+                            ? l10n.t("\(vm.ruleCount) 条规则（含外部）", "\(vm.ruleCount) Rules (+Custom)")
+                            : l10n.t("\(vm.ruleCount) 条内置规则", "\(vm.ruleCount) Built-in Rules"),
                         systemImage: "shield.lefthalf.filled"
                     )
                 }
@@ -111,12 +119,15 @@ struct MenuBarPopoverView: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
 
-                Text("最近：\(vm.lastEventSummary)")
+                let summaryDisplay = vm.lastEventSummary.isEmpty
+                    ? l10n.t("暂无拦截记录", "No interceptions yet")
+                    : vm.lastEventSummary
+                Text(l10n.t("最近：\(summaryDisplay)", "Latest: \(summaryDisplay)"))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .help(vm.lastEventSummary)
+                    .help(summaryDisplay)
             }
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.sm)
@@ -131,7 +142,9 @@ struct MenuBarPopoverView: View {
             VStack(spacing: 2) {
                 if vm.isEnabled {
                     PopoverActionRow(
-                        title: vm.remainingPauseSeconds > 0 ? "立即恢复防护" : "暂停防护 5 分钟",
+                        title: vm.remainingPauseSeconds > 0
+                            ? l10n.t("立即恢复防护", "Resume Protection Now")
+                            : l10n.t("暂停防护 5 分钟", "Pause for 5 Minutes"),
                         symbol: vm.remainingPauseSeconds > 0 ? "play.circle" : "pause.circle"
                     ) {
                         vm.onTogglePause5Min?()
@@ -139,28 +152,28 @@ struct MenuBarPopoverView: View {
                 }
 
                 PopoverActionRow(
-                    title: "测试拦截弹窗",
+                    title: l10n.t("测试拦截弹窗", "Test Interception Popup"),
                     symbol: "macwindow.badge.plus"
                 ) {
                     vm.onTestPopup?()
                 }
 
                 PopoverActionRow(
-                    title: "重新加载规则",
+                    title: l10n.t("重新加载规则", "Reload Rules"),
                     symbol: "arrow.clockwise"
                 ) {
                     vm.onReloadRules?()
                 }
 
                 PopoverActionRow(
-                    title: "打开配置目录",
+                    title: l10n.t("打开配置目录", "Open Config Folder"),
                     symbol: "gearshape.2"
                 ) {
                     vm.onOpenConfigDir?()
                 }
 
                 PopoverActionRow(
-                    title: "查看审计日志目录",
+                    title: l10n.t("查看审计日志目录", "Open Audit Logs Folder"),
                     symbol: "folder"
                 ) {
                     vm.onOpenLogDir?()
@@ -172,7 +185,7 @@ struct MenuBarPopoverView: View {
             // 5. Footer: Main Window + Quit
             HStack(spacing: Space.sm) {
                 PopoverFooterButton(
-                    title: "打开主界面…",
+                    title: l10n.t("打开主界面…", "Open Main Window…"),
                     symbol: "slider.horizontal.3"
                 ) {
                     vm.onOpenMainWindow?()
@@ -181,7 +194,7 @@ struct MenuBarPopoverView: View {
                 Spacer()
 
                 PopoverFooterButton(
-                    title: "退出",
+                    title: l10n.t("退出", "Quit"),
                     symbol: "power",
                     destructive: true
                 ) {

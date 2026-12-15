@@ -4,10 +4,12 @@ import SwiftUI
 
 struct RuleDemoTemplate: Identifiable {
     let rule: PIIRule
-    let summary: String
+    let summaryZH: String
+    let summaryEN: String
     let sampleText: String
 
     var id: String { rule.id }
+    var summary: String { L10n.t(summaryZH, summaryEN) }
 
     static let presets: [RuleDemoTemplate] = [
         RuleDemoTemplate(
@@ -21,7 +23,8 @@ struct RuleDemoTemplate: Identifiable {
                 priority: 72,
                 enabled: true
             ),
-            summary: "匹配 *.internal.* / *.corp.* / *.intra.* 内网服务域名",
+            summaryZH: "匹配 *.internal.* / *.corp.* / *.intra.* 内网服务域名",
+            summaryEN: "Matches *.internal.* / *.corp.* / *.intra.* internal hostnames",
             sampleText: "gitlab.corp.example.com"
         ),
         RuleDemoTemplate(
@@ -35,7 +38,8 @@ struct RuleDemoTemplate: Identifiable {
                 priority: 65,
                 enabled: true
             ),
-            summary: "匹配 EMP- 开头的 6 位员工编号",
+            summaryZH: "匹配 EMP- 开头的 6 位员工编号",
+            summaryEN: "Matches 6-digit employee IDs prefixed with EMP-",
             sampleText: "EMP-042819"
         ),
         RuleDemoTemplate(
@@ -49,7 +53,8 @@ struct RuleDemoTemplate: Identifiable {
                 priority: 86,
                 enabled: true
             ),
-            summary: "防止群机器人 Webhook 地址连同 key 泄露给外部模型",
+            summaryZH: "防止群机器人 Webhook 地址连同 key 泄露给外部模型",
+            summaryEN: "Prevents bot webhook URLs and keys from leaking to external models",
             sampleText: "https://open.feishu.cn/open-apis/bot/v2/hook/abc123-def456"
         ),
         RuleDemoTemplate(
@@ -63,7 +68,8 @@ struct RuleDemoTemplate: Identifiable {
                 priority: 88,
                 enabled: true
             ),
-            summary: "匹配 LTAI 开头的阿里云 AccessKey ID",
+            summaryZH: "匹配 LTAI 开头的阿里云 AccessKey ID",
+            summaryEN: "Matches Alibaba Cloud AccessKey IDs starting with LTAI",
             sampleText: "LTAI5tAbCdEfGh123456"
         ),
         RuleDemoTemplate(
@@ -77,7 +83,8 @@ struct RuleDemoTemplate: Identifiable {
                 priority: 60,
                 enabled: true
             ),
-            summary: "匹配普通蓝牌及新能源绿牌（局部掩码）",
+            summaryZH: "匹配普通蓝牌及新能源绿牌（局部掩码）",
+            summaryEN: "Matches standard and EV license plates in China (partial mask)",
             sampleText: "沪AD12345"
         )
     ]
@@ -85,6 +92,7 @@ struct RuleDemoTemplate: Identifiable {
 
 struct CustomRulesSheetView: View {
     @ObservedObject var vm: MainViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var customRules: [PIIRule] = []
@@ -110,7 +118,10 @@ struct CustomRulesSheetView: View {
             _ = try NSRegularExpression(pattern: trimmed, options: [])
             return nil
         } catch {
-            return "正则表达式语法有误：\(error.localizedDescription)"
+            return l10n.t(
+                "正则表达式语法有误：\(error.localizedDescription)",
+                "Invalid regex syntax: \(error.localizedDescription)"
+            )
         }
     }
 
@@ -153,24 +164,27 @@ struct CustomRulesSheetView: View {
                     .foregroundStyle(Color.accentColor)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("自定义敏感规则")
+                    Text(l10n.t("自定义敏感规则", "Custom Detection Rules"))
                         .font(.headline)
-                    Text("保存至 \(vm.scanner.ruleEngine.externalRulePath) · 修改后立即生效")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    Text(l10n.t(
+                        "保存至 \(vm.scanner.ruleEngine.externalRulePath) · 修改后立即生效",
+                        "Saved to \(vm.scanner.ruleEngine.externalRulePath) · Takes effect immediately"
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 }
 
                 Spacer()
 
-                Button("在访达中显示") {
+                Button(l10n.t("在访达中显示", "Show in Finder")) {
                     vm.revealExternalRulesInFinder()
                 }
                 .buttonStyle(.link)
                 .font(.caption)
 
-                Button("完成") {
+                Button(l10n.t("完成", "Done")) {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -201,12 +215,15 @@ struct CustomRulesSheetView: View {
     private var leftDemoPane: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("规则示例模板")
+                Text(l10n.t("规则示例模板", "Preset Templates"))
                     .font(.subheadline)
                     .fontWeight(.semibold)
-                Text("点击「添加示例」可直接导入右侧并保存，也可导入后再微调。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(l10n.t(
+                    "点击「添加示例」可直接导入右侧并保存，也可导入后再微调。",
+                    "Click Add Preset to import and save immediately, or tweak it afterward."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             .padding(.horizontal, Space.lg)
             .padding(.top, Space.lg)
@@ -217,11 +234,11 @@ struct CustomRulesSheetView: View {
                         let alreadyAdded = customRules.contains { $0.id == demo.rule.id }
                         VStack(alignment: .leading, spacing: Space.sm) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(demo.rule.name)
+                                Text(l10n.ruleName(id: demo.rule.id, fallback: demo.rule.name))
                                     .font(.callout)
                                     .fontWeight(.semibold)
                                 Spacer()
-                                Text(demo.rule.category)
+                                Text(l10n.categoryName(demo.rule.category))
                                     .font(.caption2)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -246,20 +263,20 @@ struct CustomRulesSheetView: View {
                                 )
 
                             HStack {
-                                Text("示例：\(demo.sampleText)")
+                                Text(l10n.t("示例：\(demo.sampleText)", "Sample: \(demo.sampleText)"))
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                                     .lineLimit(1)
                                 Spacer()
                                 if alreadyAdded {
-                                    Button("已添加 · 编辑") {
+                                    Button(l10n.t("已添加 · 编辑", "Added · Edit")) {
                                         if let existing = customRules.first(where: { $0.id == demo.rule.id }) {
                                             beginEditing(existing, sample: demo.sampleText)
                                         }
                                     }
                                     .controlSize(.small)
                                 } else {
-                                    Button("添加示例") {
+                                    Button(l10n.t("添加示例", "Add Preset")) {
                                         addDemoRule(demo)
                                     }
                                     .buttonStyle(.borderedProminent)
@@ -292,12 +309,12 @@ struct CustomRulesSheetView: View {
             // Top: User's Saved Custom Rules List
             VStack(alignment: .leading, spacing: Space.sm) {
                 HStack {
-                    Text("我的自定义规则（\(customRules.count)）")
+                    Text(l10n.t("我的自定义规则（\(customRules.count)）", "My Custom Rules (\(customRules.count))"))
                         .font(.subheadline)
                         .fontWeight(.semibold)
                     Spacer()
                     if editingRuleID != nil {
-                        Button("新建规则") {
+                        Button(l10n.t("新建规则", "New Rule")) {
                             resetForm()
                         }
                         .controlSize(.small)
@@ -311,12 +328,15 @@ struct CustomRulesSheetView: View {
                         Image(systemName: "tray")
                             .font(.title2)
                             .foregroundStyle(.secondary)
-                        Text("暂无自定义规则")
+                        Text(l10n.t("暂无自定义规则", "No Custom Rules Yet"))
                             .font(.callout)
                             .fontWeight(.medium)
-                        Text("可从左侧一键导入示例，或在下方表单新建并保存")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(l10n.t(
+                            "可从左侧一键导入示例，或在下方表单新建并保存",
+                            "Import a preset from the left or create a new rule below"
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 130)
                     .background(
@@ -345,7 +365,9 @@ struct CustomRulesSheetView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.md) {
                     HStack {
-                        Text(editingRuleID == nil ? "新增规则" : "编辑规则：\(editingRuleID ?? "")")
+                        Text(editingRuleID == nil
+                            ? l10n.t("新增规则", "Add New Rule")
+                            : l10n.t("编辑规则：\(editingRuleID ?? "")", "Edit Rule: \(editingRuleID ?? "")"))
                             .font(.subheadline)
                             .fontWeight(.semibold)
                         Spacer()
@@ -358,36 +380,36 @@ struct CustomRulesSheetView: View {
 
                     Grid(alignment: .leading, horizontalSpacing: Space.md, verticalSpacing: Space.sm) {
                         GridRow {
-                            Text("规则名称")
+                            Text(l10n.t("规则名称", "Name"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 72, alignment: .trailing)
-                            TextField("例如：员工工号", text: $ruleName)
+                            TextField(l10n.t("例如：员工工号", "e.g. Employee ID"), text: $ruleName)
                                 .textFieldStyle(.roundedBorder)
 
-                            Text("规则 ID")
+                            Text(l10n.t("规则 ID", "Rule ID"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 60, alignment: .trailing)
-                            TextField("例如：custom_emp_id", text: $ruleID)
+                            TextField(l10n.t("例如：custom_emp_id", "e.g. custom_emp_id"), text: $ruleID)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.body, design: .monospaced))
                                 .disabled(editingRuleID != nil)
                         }
 
                         GridRow {
-                            Text("规则分类")
+                            Text(l10n.t("规则分类", "Category"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 72, alignment: .trailing)
                             Picker("", selection: $category) {
                                 ForEach(categoryOptions, id: \.self) { cat in
-                                    Text(cat).tag(cat)
+                                    Text(l10n.categoryName(cat)).tag(cat)
                                 }
                             }
                             .labelsHidden()
 
-                            Text("优先级")
+                            Text(l10n.t("优先级", "Priority"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 60, alignment: .trailing)
@@ -398,44 +420,44 @@ struct CustomRulesSheetView: View {
                         }
 
                         GridRow {
-                            Text("脱敏方式")
+                            Text(l10n.t("脱敏方式", "Style"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 72, alignment: .trailing)
                             Picker("", selection: $style) {
-                                Text("占位符 [TAG_N]").tag(RedactionStyle.placeholder)
-                                Text("局部掩码").tag(RedactionStyle.partialMask)
+                                Text(l10n.t("占位符 [TAG_N]", "Token [TAG_N]")).tag(RedactionStyle.placeholder)
+                                Text(l10n.t("局部掩码", "Partial Mask")).tag(RedactionStyle.partialMask)
                             }
                             .labelsHidden()
                             .pickerStyle(.segmented)
 
-                            Text("占位符")
+                            Text(l10n.t("占位符", "Token"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 60, alignment: .trailing)
-                            TextField("例如：EMP_ID", text: $placeholder)
+                            TextField(l10n.t("例如：EMP_ID", "e.g. EMP_ID"), text: $placeholder)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.body, design: .monospaced))
                                 .disabled(style == .partialMask)
                         }
 
                         GridRow {
-                            Text("正则表达式")
+                            Text(l10n.t("正则表达式", "Regex"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 72, alignment: .trailing)
-                            TextField(#"例如：\bEMP-\d{6}\b"#, text: $pattern)
+                            TextField(l10n.t(#"例如：\bEMP-\d{6}\b"#, #"e.g. \bEMP-\d{6}\b"#), text: $pattern)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.body, design: .monospaced))
                                 .gridCellColumns(3)
                         }
 
                         GridRow {
-                            Text("正则测试")
+                            Text(l10n.t("正则测试", "Live Test"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 72, alignment: .trailing)
-                            TextField("输入一段文本实时测试上方正则是否命中", text: $testInput)
+                            TextField(l10n.t("输入一段文本实时测试上方正则是否命中", "Enter sample text to test the regex above"), text: $testInput)
                                 .textFieldStyle(.roundedBorder)
                                 .gridCellColumns(3)
                         }
@@ -447,30 +469,36 @@ struct CustomRulesSheetView: View {
                             .foregroundStyle(.red)
                     } else if !testInput.isEmpty {
                         if regexTestMatches.isEmpty {
-                            Label("测试文本未命中当前正则", systemImage: "minus.circle")
+                            Label(l10n.t("测试文本未命中当前正则", "No match in test text"), systemImage: "minus.circle")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Label("命中示例：\(regexTestMatches.joined(separator: "、"))", systemImage: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.green)
+                            let sep = l10n.isEnglish ? ", " : "、"
+                            Label(
+                                l10n.t("命中示例：\(regexTestMatches.joined(separator: sep))", "Matches: \(regexTestMatches.joined(separator: sep))"),
+                                systemImage: "checkmark.circle.fill"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.green)
                         }
                     }
 
                     HStack {
                         if editingRuleID != nil {
-                            Button("取消编辑") {
+                            Button(l10n.t("取消编辑", "Cancel")) {
                                 resetForm()
                             }
                         } else {
-                            Button("清空") {
+                            Button(l10n.t("清空", "Clear")) {
                                 resetForm()
                             }
                         }
 
                         Spacer()
 
-                        Button(editingRuleID == nil ? "保存并生效" : "更新并生效") {
+                        Button(editingRuleID == nil
+                            ? l10n.t("保存并生效", "Save & Apply")
+                            : l10n.t("更新并生效", "Update & Apply")) {
                             saveFormRule()
                         }
                         .buttonStyle(.borderedProminent)
@@ -494,7 +522,7 @@ struct CustomRulesSheetView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.xs) {
-                    Text(rule.name)
+                    Text(l10n.ruleName(id: rule.id, fallback: rule.name))
                         .font(.callout)
                         .fontWeight(.medium)
                     Text(rule.id)
@@ -511,11 +539,11 @@ struct CustomRulesSheetView: View {
 
             Spacer()
 
-            Text(rule.style == .partialMask ? "局部掩码" : "[\(rule.placeholder)_N]")
+            Text(rule.style == .partialMask ? l10n.t("局部掩码", "Partial Mask") : "[\(rule.placeholder)_N]")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            Button("编辑") {
+            Button(l10n.t("编辑", "Edit")) {
                 beginEditing(rule)
             }
             .controlSize(.small)
@@ -527,7 +555,7 @@ struct CustomRulesSheetView: View {
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.red)
-            .help("删除此自定义规则")
+            .help(l10n.t("删除此自定义规则", "Delete this custom rule"))
         }
         .padding(.horizontal, Space.md)
         .padding(.vertical, Space.sm)
@@ -554,7 +582,7 @@ struct CustomRulesSheetView: View {
             saveError = nil
             vm.reloadRules()
         } catch {
-            saveError = "保存失败：\(error.localizedDescription)"
+            saveError = l10n.t("保存失败：\(error.localizedDescription)", "Save failed: \(error.localizedDescription)")
         }
     }
 
@@ -597,7 +625,7 @@ struct CustomRulesSheetView: View {
     private func beginEditing(_ rule: PIIRule, sample: String = "") {
         editingRuleID = rule.id
         ruleID = rule.id
-        ruleName = rule.name
+        ruleName = l10n.ruleName(id: rule.id, fallback: rule.name)
         category = categoryOptions.contains(rule.category) ? rule.category : "自定义"
         style = rule.style
         placeholder = rule.placeholder

@@ -104,6 +104,7 @@
 | **13+ 内置与可视化自定义规则** | 内置私钥块、数据库连接串、OpenAI/Anthropic/GitHub/AWS 密钥、JWT、敏感配置键值对、身份证/手机号/银行卡、邮箱及 IPv4 检测，并支持双栏可视化自定义扩展。 |
 | **低能耗事件驱动** | 非监控应用、暂停或息屏锁屏时自动停止轮询（0 空转唤醒）；自动跳过图片剪贴板及密码管理器标记的 `ConcealedType` / `TransientType` 内容。 |
 | **纯本地零上传审计** | 仅链接系统原生框架（`AppKit`、`SwiftUI`、`Foundation`、`CryptoKit`、`ServiceManagement`），无任何网络请求；`~/Library/Logs/PrivacyGuard/audit.jsonl` 仅记录时间、应用名与命中规则 ID 元数据（超 2 MB 自动滚动截断），绝不落盘明文。 |
+| **应用内中英双语切换** | 支持在**「通用设置」**界面一键切换**简体中文 / English**，主界面、菜单栏面板、弹窗与顶部菜单实时生效，无需重启。 |
 
 ---
 
@@ -136,10 +137,10 @@ flowchart LR
 
 ## 安装方式
 
-### 方式一：从 GitHub Releases 下载安装包（推荐）
+### 方式一：从 GitHub Releases 下载 DMG 安装包（推荐）
 
-1. 前往本仓库的 **Releases** 页面下载最新的 `PrivacyGuard-macOS-arm64.zip` 并解压。
-2. 将解压后的 `PrivacyGuard.app` 拖入 `/Applications`（或 `~/Applications`）目录。
+1. 前往本仓库的 **Releases** 页面下载最新的 `PrivacyGuard-macOS-arm64.dmg`。
+2. 双击打开 `.dmg` 镜像，将左侧的 `PrivacyGuard.app` 拖入右侧的 **Applications** 文件夹即可完成安装。
 
 > [!TIP]
 > **首次打开提示「无法验证开发者」或「“PrivacyGuard”已损坏，无法打开」怎么办？**
@@ -242,11 +243,11 @@ PrivacyGuard 采用应用级监控机制（零浏览器插件、零网络代理�
 open "build/PrivacyGuard.app"
 ```
 
-打包用于上传 GitHub Releases 的压缩包：
+打包拖拽安装式 macOS `.dmg` 安装包（用于上传 GitHub Releases）：
 
 ```bash
-./Scripts/build.sh
-ditto -c -k --sequesterRsrc --keepParent "build/PrivacyGuard.app" "build/PrivacyGuard-macOS-arm64.zip"
+./Scripts/package_dmg.sh
+# 输出产物：build/PrivacyGuard-macOS-arm64.dmg
 ```
 
 ```text
@@ -260,7 +261,9 @@ privacy-guard/
 │   └── Icons/                             # 完整 macOS 图标套件（主图标 .icns + 3 态菜单栏图标）
 ├── Scripts/
 │   ├── generate_icons.swift               # 生成全套图标并打包 AppIcon.icns
+│   ├── generate_dmg_bg.swift              # 生成 2x Retina 拖拽安装 DMG 背景图
 │   ├── build.sh                           # 编译打包 .app、ad-hoc 签名并执行 --self-test
+│   ├── package_dmg.sh                     # 打包拖拽安装版 PrivacyGuard-macOS-arm64.dmg
 │   ├── install.sh                         # 安装到 ~/Applications 并注册 launchd 开机自启
 │   └── upgrade.sh                         # 平滑升级，失败时自动回滚旧版本
 ├── docs/
@@ -274,6 +277,7 @@ privacy-guard/
     │   ├── ScannerService.swift           # 统一扫描服务
     │   └── SelfTest.swift                 # 内置自检套件
     ├── Config/
+    │   ├── Localization.swift             # 应用内中英双语实时切换管理
     │   ├── ConfigStore.swift              # 配置持久化（~/Library/Application Support/PrivacyGuard/config.json）
     │   └── AuditLogger.swift              # 内存缓存 + 异步写盘 + 2MB 自动滚动截断的审计日志
     ├── Monitor/

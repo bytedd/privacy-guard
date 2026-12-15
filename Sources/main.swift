@@ -68,72 +68,72 @@ func buildStandardMainMenu(target: AppDelegate) -> NSMenu {
     // App Menu
     let appMenuItem = NSMenuItem()
     let appMenu = NSMenu(title: "PrivacyGuard")
-    let settingsItem = appMenu.addItem(withTitle: "设置…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
+    let settingsItem = appMenu.addItem(withTitle: L10n.t("设置…", "Settings…"), action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
     settingsItem.target = target
     appMenu.addItem(.separator())
-    appMenu.addItem(withTitle: "隐藏 PrivacyGuard", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-    let hideOthers = appMenu.addItem(withTitle: "隐藏其他", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+    appMenu.addItem(withTitle: L10n.t("隐藏 PrivacyGuard", "Hide PrivacyGuard"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    let hideOthers = appMenu.addItem(withTitle: L10n.t("隐藏其他", "Hide Others"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
     hideOthers.keyEquivalentModifierMask = [.command, .option]
-    appMenu.addItem(withTitle: "显示全部", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+    appMenu.addItem(withTitle: L10n.t("显示全部", "Show All"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
     appMenu.addItem(.separator())
-    appMenu.addItem(withTitle: "退出 PrivacyGuard", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    appMenu.addItem(withTitle: L10n.t("退出 PrivacyGuard", "Quit PrivacyGuard"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     appMenuItem.submenu = appMenu
     mainMenu.addItem(appMenuItem)
 
     // Edit Menu (enables Cmd+C/V/X/A/Z in NSTextView across main window & alert panel)
     let editMenuItem = NSMenuItem()
-    let editMenu = NSMenu(title: "编辑")
-    editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-    let redoItem = editMenu.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+    let editMenu = NSMenu(title: L10n.t("编辑", "Edit"))
+    editMenu.addItem(withTitle: L10n.t("撤销", "Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+    let redoItem = editMenu.addItem(withTitle: L10n.t("重做", "Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
     redoItem.keyEquivalentModifierMask = [.command, .shift]
     editMenu.addItem(.separator())
-    editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-    editMenu.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-    editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-    editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    editMenu.addItem(withTitle: L10n.t("剪切", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    editMenu.addItem(withTitle: L10n.t("拷贝", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    editMenu.addItem(withTitle: L10n.t("粘贴", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    editMenu.addItem(withTitle: L10n.t("全选", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
     editMenuItem.submenu = editMenu
     mainMenu.addItem(editMenuItem)
 
     // Guard Actions Menu
     let guardMenuItem = NSMenuItem()
-    let guardMenu = NSMenu(title: "防护")
-    let pauseItem = guardMenu.addItem(withTitle: "暂停 / 恢复防护 5 分钟", action: #selector(AppDelegate.togglePauseFromMenu(_:)), keyEquivalent: "p")
+    let guardMenu = NSMenu(title: L10n.t("防护", "Protection"))
+    let pauseItem = guardMenu.addItem(withTitle: L10n.t("暂停 / 恢复防护 5 分钟", "Pause / Resume for 5 min"), action: #selector(AppDelegate.togglePauseFromMenu(_:)), keyEquivalent: "p")
     pauseItem.target = target
-    let refreshItem = guardMenu.addItem(withTitle: "刷新当前页面", action: #selector(AppDelegate.refreshActiveTabFromMenu(_:)), keyEquivalent: "r")
+    let refreshItem = guardMenu.addItem(withTitle: L10n.t("刷新当前页面", "Refresh Active Tab"), action: #selector(AppDelegate.refreshActiveTabFromMenu(_:)), keyEquivalent: "r")
     refreshItem.target = target
-    let testPopupItem = guardMenu.addItem(withTitle: "测试拦截弹窗", action: #selector(AppDelegate.triggerTestPopupFromMenu(_:)), keyEquivalent: "t")
+    let testPopupItem = guardMenu.addItem(withTitle: L10n.t("测试拦截弹窗", "Test Interception Popup"), action: #selector(AppDelegate.triggerTestPopupFromMenu(_:)), keyEquivalent: "t")
     testPopupItem.target = target
     guardMenuItem.submenu = guardMenu
     mainMenu.addItem(guardMenuItem)
 
     // View / Navigation Menu (Cmd+1..5 + Sidebar toggle)
     let viewMenuItem = NSMenuItem()
-    let viewMenu = NSMenu(title: "显示")
+    let viewMenu = NSMenu(title: L10n.t("显示", "View"))
     let tabItems: [(String, Selector, String)] = [
-        ("通用设置", #selector(AppDelegate.selectGeneralTab(_:)), "1"),
-        ("监控应用", #selector(AppDelegate.selectAppsTab(_:)), "2"),
-        ("敏感规则", #selector(AppDelegate.selectRulesTab(_:)), "3"),
-        ("审计日志", #selector(AppDelegate.selectLogsTab(_:)), "4"),
-        ("沙盒演示", #selector(AppDelegate.selectSandboxTab(_:)), "5")
+        (L10n.t("通用设置", "General"), #selector(AppDelegate.selectGeneralTab(_:)), "1"),
+        (L10n.t("监控应用", "Monitored Apps"), #selector(AppDelegate.selectAppsTab(_:)), "2"),
+        (L10n.t("敏感规则", "Detection Rules"), #selector(AppDelegate.selectRulesTab(_:)), "3"),
+        (L10n.t("审计日志", "Audit Logs"), #selector(AppDelegate.selectLogsTab(_:)), "4"),
+        (L10n.t("沙盒演示", "Live Sandbox"), #selector(AppDelegate.selectSandboxTab(_:)), "5")
     ]
     for (title, selector, key) in tabItems {
         let item = viewMenu.addItem(withTitle: title, action: selector, keyEquivalent: key)
         item.target = target
     }
     viewMenu.addItem(.separator())
-    let toggleSidebar = viewMenu.addItem(withTitle: "显示/隐藏侧边栏", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
+    let toggleSidebar = viewMenu.addItem(withTitle: L10n.t("显示/隐藏侧边栏", "Toggle Sidebar"), action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
     toggleSidebar.keyEquivalentModifierMask = [.command, .control]
     viewMenuItem.submenu = viewMenu
     mainMenu.addItem(viewMenuItem)
 
     // Window Menu (enables Cmd+O / Cmd+W / Cmd+M)
     let windowMenuItem = NSMenuItem()
-    let windowMenu = NSMenu(title: "窗口")
-    let openMainItem = windowMenu.addItem(withTitle: "打开主界面", action: #selector(AppDelegate.openMainWindowFromMenu(_:)), keyEquivalent: "o")
+    let windowMenu = NSMenu(title: L10n.t("窗口", "Window"))
+    let openMainItem = windowMenu.addItem(withTitle: L10n.t("打开主界面", "Open Main Window"), action: #selector(AppDelegate.openMainWindowFromMenu(_:)), keyEquivalent: "o")
     openMainItem.target = target
     windowMenu.addItem(.separator())
-    windowMenu.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-    windowMenu.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+    windowMenu.addItem(withTitle: L10n.t("关闭窗口", "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    windowMenu.addItem(withTitle: L10n.t("最小化", "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
     windowMenuItem.submenu = windowMenu
     mainMenu.addItem(windowMenuItem)
 
@@ -154,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarController: MenuBarController?
     private var mainWindowController: MainWindowController?
     private var reopenObserver: NSObjectProtocol?
+    private var languageObserver: NSObjectProtocol?
     private let launchInBackground: Bool
 
     init(launchInBackground: Bool) {
@@ -163,6 +164,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = buildStandardMainMenu(target: self)
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: .appLanguageDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            NSApp.mainMenu = buildStandardMainMenu(target: self)
+            self.menuBarController?.refreshIconFromState()
+        }
 
         if let icon = IconLoader.appIcon() {
             NSApp.applicationIconImage = icon
@@ -265,6 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         if let observer = reopenObserver {
             DistributedNotificationCenter.default().removeObserver(observer)
+        }
+        if let observer = languageObserver {
+            NotificationCenter.default.removeObserver(observer)
         }
         monitor.stop()
     }

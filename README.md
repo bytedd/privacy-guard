@@ -104,6 +104,7 @@ When you copy logs, configs, or production snippets and switch to **ChatGPT, Cla
 | **13+ Built-in & Custom Rules** | Detects private keys, DB connection URIs, OpenAI/Anthropic/GitHub/AWS tokens, JWTs, secret KV pairs, phone/ID/bank card numbers, emails, and IPv4s—extensible via the visual Custom Rules Studio. |
 | **Zero-Idle Event-Driven** | Zero polling and zero clipboard reads when outside monitored apps, paused, or screen-locked. Automatically skips images and password manager `ConcealedType` / `TransientType` entries. |
 | **100% Local Metadata Audit** | Links only native Apple frameworks (`AppKit`, `SwiftUI`, `Foundation`, `CryptoKit`, `ServiceManagement`). Logs only timestamps, app names, and matched rule IDs to `~/Library/Logs/PrivacyGuard/audit.jsonl` (auto-rotates at 2 MB)—never raw secrets. |
+| **Bilingual UI (EN / 中文)** | Instant live language switching between English and Simplified Chinese right inside **General Settings**—no restart required. |
 
 ---
 
@@ -136,10 +137,10 @@ flowchart LR
 
 ## Installation
 
-### Option 1: Download from GitHub Releases (Recommended)
+### Option 1: Download DMG Installer from GitHub Releases (Recommended)
 
-1. Go to the repository's **Releases** page, download the latest `PrivacyGuard-macOS-arm64.zip`, and unzip it.
-2. Drag `PrivacyGuard.app` into `/Applications` (or `~/Applications`).
+1. Go to the repository's **Releases** page and download the latest `PrivacyGuard-macOS-arm64.dmg`.
+2. Double-click the `.dmg` file and drag `PrivacyGuard.app` into the **Applications** folder on the right.
 
 > [!TIP]
 > **First-launch Gatekeeper notice ("cannot be verified" or "is damaged")**
@@ -242,11 +243,11 @@ Build to `build/PrivacyGuard.app` without installing login startup:
 open "build/PrivacyGuard.app"
 ```
 
-Package a release zip for GitHub Releases:
+Package a drag-to-install macOS `.dmg` installer for GitHub Releases:
 
 ```bash
-./Scripts/build.sh
-ditto -c -k --sequesterRsrc --keepParent "build/PrivacyGuard.app" "build/PrivacyGuard-macOS-arm64.zip"
+./Scripts/package_dmg.sh
+# Output: build/PrivacyGuard-macOS-arm64.dmg
 ```
 
 ```text
@@ -260,7 +261,9 @@ privacy-guard/
 │   └── Icons/                             # AppIcon.icns + 3-state menu bar icons
 ├── Scripts/
 │   ├── generate_icons.swift               # Generates full icon suite & AppIcon.icns
+│   ├── generate_dmg_bg.swift              # Generates 2x Retina drag-to-install DMG background
 │   ├── build.sh                           # Compiles .app, ad-hoc signs & runs --self-test
+│   ├── package_dmg.sh                     # Packages drag-to-install PrivacyGuard-macOS-arm64.dmg
 │   ├── install.sh                         # Installs to ~/Applications + launchd autostart
 │   └── upgrade.sh                         # Smooth upgrade with automatic rollback
 ├── docs/
@@ -274,6 +277,7 @@ privacy-guard/
     │   ├── ScannerService.swift           # Unified scanning service
     │   └── SelfTest.swift                 # Built-in verification suite
     ├── Config/
+    │   ├── Localization.swift             # Live EN / 简体中文 bilingual localization manager
     │   ├── ConfigStore.swift              # Persistent settings (Application Support)
     │   └── AuditLogger.swift              # Async metadata-only audit log with 2MB rotation
     ├── Monitor/

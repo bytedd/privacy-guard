@@ -6,13 +6,23 @@ import SwiftUI
 // MARK: - Navigation & Row Models
 
 enum MainTab: String, CaseIterable, Identifiable {
-    case general = "通用设置"
-    case apps = "监控应用"
-    case rules = "敏感规则"
-    case logs = "审计日志"
-    case sandbox = "沙盒演示"
+    case general
+    case apps
+    case rules
+    case logs
+    case sandbox
 
     var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: return L10n.t("通用设置", "General")
+        case .apps: return L10n.t("监控应用", "Monitored Apps")
+        case .rules: return L10n.t("敏感规则", "Detection Rules")
+        case .logs: return L10n.t("审计日志", "Audit Logs")
+        case .sandbox: return L10n.t("沙盒演示", "Live Sandbox")
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -73,6 +83,7 @@ final class MainViewModel: ObservableObject {
     @Published var maxScanSizeKB: Int = 2048
     @Published var launchAtLogin: Bool = false
     @Published var autoDiscoverAIApps: Bool = true
+    @Published var language: AppLanguage = LocalizationManager.shared.language
 
     // Counts
     @Published var monitoredAppCount: Int = 0
@@ -80,8 +91,14 @@ final class MainViewModel: ObservableObject {
     @Published var auditEventCount: Int = 0
 
     // Sandbox
-    static let defaultSandboxSample =
+    static let defaultSandboxSampleZH =
         "联系张三 13812345678，邮箱 dev@company.com\nAPI Key: sk-proj-abcdefghijklmnopqrstuvwxyz123456\n内网数据库: mysql://root:MyPass123@10.20.30.40:3306/app\n证件号: 11010519491231002X"
+    static let defaultSandboxSampleEN =
+        "Contact Alice 13812345678, email dev@company.com\nAPI Key: sk-proj-abcdefghijklmnopqrstuvwxyz123456\nProd DB: mysql://root:MyPass123@10.20.30.40:3306/app\nID Card: 11010519491231002X"
+
+    static var defaultSandboxSample: String {
+        L10n.isEnglish ? defaultSandboxSampleEN : defaultSandboxSampleZH
+    }
 
     @Published var sandboxInput: String = MainViewModel.defaultSandboxSample
     @Published var sandboxAttributedOutput: AttributedString = AttributedString("")
@@ -98,13 +115,15 @@ final class MainViewModel: ObservableObject {
 
     @Published var logEvents: [AuditEvent] = []
 
-    let scanSizeOptions: [(title: String, kb: Int)] = [
-        ("512 KB", 512),
-        ("1 MB", 1024),
-        ("2 MB（默认）", 2048),
-        ("5 MB", 5120),
-        ("不限制", 0)
-    ]
+    var scanSizeOptions: [(title: String, kb: Int)] {
+        [
+            ("512 KB", 512),
+            ("1 MB", 1024),
+            (L10n.t("2 MB（默认）", "2 MB (Default)"), 2048),
+            ("5 MB", 5120),
+            (L10n.t("不限制", "Unlimited"), 0)
+        ]
+    }
 
     var activeTab: MainTab {
         selectedTab ?? .general
@@ -115,13 +134,15 @@ final class MainViewModel: ObservableObject {
     }
 
     var statusText: String {
-        if !isEnabled { return "防护已关闭" }
+        if !isEnabled { return L10n.t("防护已关闭", "Protection Off") }
         if remainingPauseSeconds > 0 {
             let m = remainingPauseSeconds / 60
             let s = remainingPauseSeconds % 60
-            return String(format: "已暂停（剩余 %d:%02d）", m, s)
+            return L10n.isEnglish
+                ? String(format: "Paused (%d:%02d left)", m, s)
+                : String(format: "已暂停（剩余 %d:%02d）", m, s)
         }
-        return "实时防护中"
+        return L10n.t("实时防护中", "Real-Time Protection")
     }
 
     var statusSymbol: String {
@@ -197,6 +218,7 @@ final class MainViewModel: ObservableObject {
         mode = configStore.config.mode
         maxScanSizeKB = configStore.config.maxScanSizeKB
         autoDiscoverAIApps = configStore.config.autoDiscoverAIApps
+        language = configStore.config.language
         monitoredAppCount = configStore.config.monitoredApps.count
         activeRuleCount = scanner.ruleEngine.compiledRules.count
         auditEventCount = auditLogger.eventCount
@@ -250,18 +272,28 @@ final class MainViewModel: ObservableObject {
     }
 
     func refreshRules() {
+        let total = scanner.ruleEngine.compiledRules.count
+        let ext = scanner.ruleEngine.externalRuleCount
         if scanner.ruleEngine.externalRulesLoaded {
-            ruleSourceDescription = "共 \(scanner.ruleEngine.compiledRules.count) 条生效规则（含 \(scanner.ruleEngine.externalRuleCount) 条外部规则）"
+            ruleSourceDescription = L10n.t(
+                "共 \(total) 条生效规则（含 \(ext) 条外部规则）",
+                "\(total) active rules (including \(ext) custom rules)"
+            )
         } else {
-            ruleSourceDescription = "共 \(scanner.ruleEngine.compiledRules.count) 条内置规则，可通过 ~/.datasec/pii-rules.json 扩展"
+            ruleSourceDescription = L10n.t(
+                "共 \(total) 条内置规则，可通过 ~/.datasec/pii-rules.json 扩展",
+                "\(total) built-in rules — extensible via ~/.datasec/pii-rules.json"
+            )
         }
 
         ruleItems = scanner.ruleEngine.compiledRules.map { compiled in
             let r = compiled.rule
-            let styleLabel = (r.style == .partialMask) ? "局部掩码" : "[\(r.placeholder)_N]"
+            let styleLabel = (r.style == .partialMask)
+                ? L10n.t("局部掩码", "Partial Mask")
+                : "[\(r.placeholder)_N]"
             return RuleRowItem(
                 id: r.id,
-                name: r.name,
+                name: L10n.ruleName(id: r.id, fallback: r.name),
                 category: r.category,
                 styleLabel: styleLabel,
                 priority: r.priority
@@ -339,6 +371,18 @@ final class MainViewModel: ObservableObject {
         onStateChanged?()
     }
 
+    func setLanguage(_ newLanguage: AppLanguage) {
+        let wasDefaultSample = (sandboxInput == Self.defaultSandboxSampleZH || sandboxInput == Self.defaultSandboxSampleEN)
+        configStore.setLanguage(newLanguage)
+        language = newLanguage
+        if wasDefaultSample {
+            sandboxInput = Self.defaultSandboxSample
+            runSandboxScan()
+        }
+        refreshRules()
+        onStateChanged?()
+    }
+
     func setLaunchAtLogin(_ enabled: Bool) {
         guard #available(macOS 13.0, *) else { return }
         do {
@@ -352,9 +396,12 @@ final class MainViewModel: ObservableObject {
             launchAtLogin = (SMAppService.mainApp.status == .enabled)
             let alert = NSAlert()
             alert.alertStyle = .informational
-            alert.messageText = "无法更新开机自启设置"
-            alert.informativeText = "请确认 PrivacyGuard.app 位于 /Applications 或 ~/Applications 目录，或在「系统设置 → 通用 → 登录项」中手动允许。\n\n详细信息：\(error.localizedDescription)"
-            alert.addButton(withTitle: "好")
+            alert.messageText = L10n.t("无法更新开机自启设置", "Unable to Update Launch at Login")
+            alert.informativeText = L10n.t(
+                "请确认 PrivacyGuard.app 位于 /Applications 或 ~/Applications 目录，或在「系统设置 → 通用 → 登录项」中手动允许。\n\n详细信息：\(error.localizedDescription)",
+                "Make sure PrivacyGuard.app is in /Applications or ~/Applications, or enable it manually in System Settings → General → Login Items.\n\nDetails: \(error.localizedDescription)"
+            )
+            alert.addButton(withTitle: L10n.t("好", "OK"))
             if let win = hostWindow {
                 alert.beginSheetModal(for: win, completionHandler: nil)
             } else {
@@ -424,20 +471,21 @@ final class MainViewModel: ObservableObject {
 
 struct ModernMainView: View {
     @ObservedObject var vm: MainViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some View {
         NavigationSplitView {
             List(selection: $vm.selectedTab) {
-                Section("防护中心") {
+                Section(l10n.t("防护中心", "Protection")) {
                     ForEach(MainTab.coreTabs) { tab in
-                        Label(tab.rawValue, systemImage: tab.symbol)
+                        Label(tab.title, systemImage: tab.symbol)
                             .badge(badgeCount(for: tab))
                             .tag(tab)
                     }
                 }
 
-                Section("工具") {
-                    Label(MainTab.sandbox.rawValue, systemImage: MainTab.sandbox.symbol)
+                Section(l10n.t("工具", "Tools")) {
+                    Label(MainTab.sandbox.title, systemImage: MainTab.sandbox.symbol)
                         .tag(MainTab.sandbox)
                 }
             }
@@ -455,7 +503,7 @@ struct ModernMainView: View {
                                 .font(.caption)
                                 .fontWeight(.medium)
                                 .foregroundStyle(.primary)
-                            Text("纯本地运行 · 零上传")
+                            Text(l10n.t("纯本地运行 · 零上传", "100% Local · Zero Upload"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -467,7 +515,7 @@ struct ModernMainView: View {
             }
         } detail: {
             detailContent
-                .navigationTitle(vm.activeTab.rawValue)
+                .navigationTitle(vm.activeTab.title)
                 .toolbar {
                     detailToolbar
                 }
@@ -499,16 +547,12 @@ struct ModernMainView: View {
         switch vm.activeTab {
         case .general:
             generalToolbar
-
         case .apps:
             appsToolbar
-
         case .rules:
             rulesToolbar
-
         case .logs:
             logsToolbar
-
         case .sandbox:
             sandboxToolbar
         }
@@ -523,15 +567,20 @@ struct ModernMainView: View {
                 } label: {
                     generalPauseLabel
                 }
-                .help(vm.remainingPauseSeconds > 0 ? "立即恢复剪贴板防护" : "临时暂停剪贴板防护 5 分钟")
+                .help(vm.remainingPauseSeconds > 0
+                    ? l10n.t("立即恢复剪贴板防护", "Resume clipboard protection immediately")
+                    : l10n.t("临时暂停剪贴板防护 5 分钟", "Pause clipboard protection for 5 minutes"))
             }
         }
     }
 
     private var generalPauseLabel: some View {
         let isPaused = vm.remainingPauseSeconds > 0
-        return Label(isPaused ? "立即恢复" : "暂停 5 分钟", systemImage: isPaused ? "play.fill" : "pause.fill")
-            .labelStyle(.titleAndIcon)
+        return Label(
+            isPaused ? l10n.t("立即恢复", "Resume Now") : l10n.t("暂停 5 分钟", "Pause 5 min"),
+            systemImage: isPaused ? "play.fill" : "pause.fill"
+        )
+        .labelStyle(.titleAndIcon)
     }
 
     @ToolbarContentBuilder
@@ -540,9 +589,9 @@ struct ModernMainView: View {
             Button {
                 vm.scanAndRefreshApps()
             } label: {
-                Label("扫描并刷新", systemImage: "arrow.clockwise")
+                Label(l10n.t("扫描并刷新", "Scan & Refresh"), systemImage: "arrow.clockwise")
             }
-            .help("扫描本机已安装的 AI 客户端并刷新运行中应用列表")
+            .help(l10n.t("扫描本机已安装的 AI 客户端并刷新运行中应用列表", "Scan installed AI apps and refresh running apps"))
         }
     }
 
@@ -552,16 +601,16 @@ struct ModernMainView: View {
             Button {
                 vm.reloadRules()
             } label: {
-                Label("重新加载", systemImage: "arrow.clockwise")
+                Label(l10n.t("重新加载", "Reload"), systemImage: "arrow.clockwise")
             }
-            .help("重新加载内置与外部脱敏规则")
+            .help(l10n.t("重新加载内置与外部脱敏规则", "Reload built-in and custom redaction rules"))
 
             Button {
                 vm.isCustomRulesSheetPresented = true
             } label: {
-                Label("自定义规则", systemImage: "doc.badge.plus")
+                Label(l10n.t("自定义规则", "Custom Rules"), systemImage: "doc.badge.plus")
             }
-            .help("打开自定义规则管理面板（含示例模板与增删改）")
+            .help(l10n.t("打开自定义规则管理面板（含示例模板与增删改）", "Open Custom Rules Studio (templates, CRUD & live regex tester)"))
         }
     }
 
@@ -571,16 +620,16 @@ struct ModernMainView: View {
             Button {
                 vm.refreshLogs()
             } label: {
-                Label("刷新日志", systemImage: "arrow.clockwise")
+                Label(l10n.t("刷新日志", "Refresh Logs"), systemImage: "arrow.clockwise")
             }
-            .help("刷新最新审计记录")
+            .help(l10n.t("刷新最新审计记录", "Refresh latest audit events"))
 
             Button {
                 vm.openLogsFolder()
             } label: {
-                Label("在访达中显示", systemImage: "folder")
+                Label(l10n.t("在访达中显示", "Show in Finder"), systemImage: "folder")
             }
-            .help("打开本地审计日志目录")
+            .help(l10n.t("打开本地审计日志目录", "Open local audit logs folder"))
         }
     }
 
@@ -590,18 +639,18 @@ struct ModernMainView: View {
             Button {
                 vm.resetSandboxSample()
             } label: {
-                Label("重置示例", systemImage: "arrow.uturn.backward")
+                Label(l10n.t("重置示例", "Reset Sample"), systemImage: "arrow.uturn.backward")
                     .labelStyle(.titleAndIcon)
             }
-            .help("恢复默认脱敏测试文本")
+            .help(l10n.t("恢复默认脱敏测试文本", "Restore default redaction sample text"))
 
             Button {
                 vm.onTriggerTestPopup?()
             } label: {
-                Label("测试拦截弹窗", systemImage: "play.fill")
+                Label(l10n.t("测试拦截弹窗", "Test Popup"), systemImage: "play.fill")
                     .labelStyle(.titleAndIcon)
             }
-            .help("使用模拟数据预览拦截确认弹窗")
+            .help(l10n.t("使用模拟数据预览拦截确认弹窗", "Preview the interception confirmation dialog with sample data"))
         }
     }
 
@@ -619,6 +668,7 @@ struct ModernMainView: View {
 
 private struct GeneralSettingsDetailView: View {
     @ObservedObject var vm: MainViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some View {
         Form {
@@ -628,33 +678,33 @@ private struct GeneralSettingsDetailView: View {
                     set: { vm.setGuardEnabled($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("剪贴板实时防护")
+                        Text(l10n.t("剪贴板实时防护", "Real-Time Clipboard Protection"))
                         Text(guardSubtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                LabeledContent("当前状态") {
+                LabeledContent(l10n.t("当前状态", "Status")) {
                     Label(vm.statusText, systemImage: vm.statusSymbol)
                         .foregroundStyle(vm.statusColor)
                         .font(.callout)
                 }
             } header: {
-                Text("防护状态")
+                Text(l10n.t("防护状态", "Protection Status"))
             }
 
             Section {
-                Picker("默认拦截方式", selection: Binding(
+                Picker(l10n.t("默认拦截方式", "Interception Mode"), selection: Binding(
                     get: { vm.mode },
                     set: { vm.setMode($0) }
                 )) {
-                    Text("弹窗确认（默认）").tag(GuardMode.popupConfirm)
-                    Text("静默自动脱敏").tag(GuardMode.silentRedact)
+                    Text(l10n.t("弹窗确认（默认）", "Popup Confirm (Default)")).tag(GuardMode.popupConfirm)
+                    Text(l10n.t("静默自动脱敏", "Silent Auto-Redact")).tag(GuardMode.silentRedact)
                 }
                 .disabled(!vm.isGuardActive)
 
-                Picker("单次扫描大小上限", selection: Binding(
+                Picker(l10n.t("单次扫描大小上限", "Max Scan Size"), selection: Binding(
                     get: { vm.maxScanSizeKB },
                     set: { vm.setMaxScanSizeKB($0) }
                 )) {
@@ -663,36 +713,55 @@ private struct GeneralSettingsDetailView: View {
                     }
                 }
             } header: {
-                Text("拦截与扫描策略")
+                Text(l10n.t("拦截与扫描策略", "Interception & Scanning"))
             } footer: {
-                Text("仅检测纯文本剪贴板并自动跳过图片；超过上限的超长文本仅检测前段上限内容。每份剪贴板内容最多扫描一次。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(l10n.t(
+                    "仅检测纯文本剪贴板并自动跳过图片；超过上限的超长文本仅检测前段上限内容。每份剪贴板内容最多扫描一次。",
+                    "Scans plain-text clipboard entries only and skips images. Oversized text is scanned up to the configured limit. Each clipboard payload is scanned at most once."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             Section {
+                Picker(l10n.t("界面语言", "Language"), selection: Binding(
+                    get: { vm.language },
+                    set: { vm.setLanguage($0) }
+                )) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text(lang.nativeDisplayName).tag(lang)
+                    }
+                }
+
                 Toggle(isOn: Binding(
                     get: { vm.launchAtLogin },
                     set: { vm.setLaunchAtLogin($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("登录时自动启动")
-                        Text("开机后自动在顶部菜单栏静默守护")
+                        Text(l10n.t("登录时自动启动", "Launch at Login"))
+                        Text(l10n.t("开机后自动在顶部菜单栏静默守护", "Start silently in the menu bar when you log in"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
             } header: {
-                Text("系统集成")
+                Text(l10n.t("语言与系统集成", "Language & System"))
             }
         }
         .formStyle(.grouped)
     }
 
     private var guardSubtitle: String {
-        if !vm.isEnabled { return "已关闭，当前不会检测剪贴板敏感信息" }
-        if vm.remainingPauseSeconds > 0 { return "已临时暂停，倒计时结束后自动恢复" }
-        return "正在静默守护 \(vm.monitoredAppCount) 个已启用监控的应用"
+        if !vm.isEnabled {
+            return l10n.t("已关闭，当前不会检测剪贴板敏感信息", "Disabled — clipboard is not being scanned")
+        }
+        if vm.remainingPauseSeconds > 0 {
+            return l10n.t("已临时暂停，倒计时结束后自动恢复", "Temporarily paused — resumes automatically when timer ends")
+        }
+        return l10n.t(
+            "正在静默守护 \(vm.monitoredAppCount) 个已启用监控的应用",
+            "Silently guarding \(vm.monitoredAppCount) monitored apps"
+        )
     }
 }
 
@@ -700,6 +769,7 @@ private struct GeneralSettingsDetailView: View {
 
 private struct MonitoredAppsDetailView: View {
     @ObservedObject var vm: MainViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some View {
         Form {
@@ -709,21 +779,24 @@ private struct MonitoredAppsDetailView: View {
                     set: { vm.setAutoDiscover($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("自动发现常见 AI 客户端")
-                        Text("自动识别 Codex、ChatGPT、DeepSeek/dsh、Kimi、Claude 等应用")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(l10n.t("自动发现常见 AI 客户端", "Auto-Discover AI Clients"))
+                        Text(l10n.t(
+                            "自动识别 Codex、ChatGPT、DeepSeek/dsh、Kimi、Claude 等应用",
+                            "Automatically detects Codex, ChatGPT, DeepSeek/dsh, Kimi, Claude, Cursor, etc."
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                 }
             } header: {
-                Text("自动发现")
+                Text(l10n.t("自动发现", "Auto-Discovery"))
             }
 
             Section {
                 HStack(spacing: Space.sm) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("搜索应用名称或 Bundle ID", text: $vm.appSearchQuery)
+                    TextField(l10n.t("搜索应用名称或 Bundle ID", "Search app name or Bundle ID"), text: $vm.appSearchQuery)
                         .textFieldStyle(.plain)
                     if !vm.appSearchQuery.isEmpty {
                         Button {
@@ -739,8 +812,12 @@ private struct MonitoredAppsDetailView: View {
                 if vm.filteredApps.isEmpty {
                     EmptyListRow(
                         symbol: "app.badge.checkmark",
-                        title: vm.appSearchQuery.isEmpty ? "未发现可监控应用" : "没有匹配的应用",
-                        subtitle: vm.appSearchQuery.isEmpty ? "点击工具栏右上角刷新按钮扫描本机应用" : "尝试更换搜索关键词"
+                        title: vm.appSearchQuery.isEmpty
+                            ? l10n.t("未发现可监控应用", "No Monitored Apps Found")
+                            : l10n.t("没有匹配的应用", "No Matching Apps"),
+                        subtitle: vm.appSearchQuery.isEmpty
+                            ? l10n.t("点击工具栏右上角刷新按钮扫描本机应用", "Click Refresh in the toolbar to scan installed apps")
+                            : l10n.t("尝试更换搜索关键词", "Try a different search keyword")
                     )
                 } else {
                     ForEach(vm.filteredApps) { item in
@@ -764,7 +841,7 @@ private struct MonitoredAppsDetailView: View {
                                     HStack(spacing: Space.sm) {
                                         Text(item.name)
                                             .font(.body)
-                                        Text(item.isRunning ? "运行中" : "未运行")
+                                        Text(item.isRunning ? l10n.t("运行中", "Running") : l10n.t("未运行", "Offline"))
                                             .font(.caption2)
                                             .foregroundStyle(item.isRunning ? .green : .secondary)
                                     }
@@ -778,17 +855,20 @@ private struct MonitoredAppsDetailView: View {
                             }
                         }
                         .contextMenu {
-                            Button(item.isMonitored ? "取消监控" : "开启监控") {
+                            Button(item.isMonitored ? l10n.t("取消监控", "Disable Monitoring") : l10n.t("开启监控", "Enable Monitoring")) {
                                 vm.setAppMonitored(bundleID: item.bundleID, name: item.name, monitored: !item.isMonitored)
                             }
-                            Button("复制 Bundle ID") {
+                            Button(l10n.t("复制 Bundle ID", "Copy Bundle ID")) {
                                 vm.copyToPasteboard(item.bundleID)
                             }
                         }
                     }
                 }
             } header: {
-                Text("应用列表（仅切入已开启应用时检测，其它应用零读取）")
+                Text(l10n.t(
+                    "应用列表（仅切入已开启应用时检测，其它应用零读取）",
+                    "Applications (Clipboard is read only when switching into enabled apps)"
+                ))
             }
         }
         .formStyle(.grouped)
@@ -799,18 +879,19 @@ private struct MonitoredAppsDetailView: View {
 
 private struct SensitiveRulesDetailView: View {
     @ObservedObject var vm: MainViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some View {
         Form {
             Section {
-                Picker("规则分类筛选", selection: $vm.selectedRuleCategory) {
+                Picker(l10n.t("规则分类筛选", "Category Filter"), selection: $vm.selectedRuleCategory) {
                     ForEach(vm.ruleCategories, id: \.self) { cat in
-                        Text(cat).tag(cat)
+                        Text(l10n.categoryName(cat)).tag(cat)
                     }
                 }
                 .pickerStyle(.segmented)
             } header: {
-                Text("规则筛选")
+                Text(l10n.t("规则筛选", "Filter"))
             } footer: {
                 Text(vm.ruleSourceDescription)
                     .font(.caption)
@@ -820,7 +901,7 @@ private struct SensitiveRulesDetailView: View {
             Section {
                 ForEach(vm.filteredRules) { rule in
                     LabeledContent {
-                        Label(rule.category, systemImage: iconForCategory(rule.category))
+                        Label(l10n.categoryName(rule.category), systemImage: iconForCategory(rule.category))
                             .font(.caption)
                             .foregroundStyle(colorForCategory(rule.category))
                     } label: {
@@ -831,9 +912,9 @@ private struct SensitiveRulesDetailView: View {
                                 Text(rule.id)
                                     .fontDesign(.monospaced)
                                 Text("·")
-                                Text("脱敏：\(rule.styleLabel)")
+                                Text(l10n.t("脱敏：\(rule.styleLabel)", "Mask: \(rule.styleLabel)"))
                                 Text("·")
-                                Text("优先级 \(rule.priority)")
+                                Text(l10n.t("优先级 \(rule.priority)", "Priority \(rule.priority)"))
                                     .monospacedDigit()
                             }
                             .font(.caption)
@@ -841,13 +922,13 @@ private struct SensitiveRulesDetailView: View {
                         }
                     }
                     .contextMenu {
-                        Button("复制规则 ID") {
+                        Button(l10n.t("复制规则 ID", "Copy Rule ID")) {
                             vm.copyToPasteboard(rule.id)
                         }
                     }
                 }
             } header: {
-                Text("已生效规则（\(vm.filteredRules.count)）")
+                Text(l10n.t("已生效规则（\(vm.filteredRules.count)）", "Active Rules (\(vm.filteredRules.count))"))
             }
         }
         .formStyle(.grouped)
@@ -876,6 +957,7 @@ private struct SensitiveRulesDetailView: View {
 
 private struct AuditLogsDetailView: View {
     @ObservedObject var vm: MainViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some View {
         Form {
@@ -883,8 +965,11 @@ private struct AuditLogsDetailView: View {
                 if vm.logEvents.isEmpty {
                     EmptyListRow(
                         symbol: "checkmark.shield",
-                        title: "暂无拦截审计记录",
-                        subtitle: "复制敏感文本切到受监控应用，或在工具栏点击测试弹窗即可体验"
+                        title: l10n.t("暂无拦截审计记录", "No Interception Events Yet"),
+                        subtitle: l10n.t(
+                            "复制敏感文本切到受监控应用，或在工具栏点击测试弹窗即可体验",
+                            "Copy sensitive text and switch to a monitored app, or trigger a test popup in Sandbox"
+                        )
                     )
                 } else {
                     ForEach(Array(vm.logEvents.enumerated()), id: \.offset) { _, event in
@@ -894,7 +979,7 @@ private struct AuditLogsDetailView: View {
                                 Label(meta.title, systemImage: meta.symbol)
                                     .font(.caption)
                                     .foregroundStyle(meta.color)
-                                Text("\(event.matchCount) 处命中")
+                                Text(l10n.t("\(event.matchCount) 处命中", "\(event.matchCount) matches"))
                                     .font(.caption2)
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
@@ -917,7 +1002,7 @@ private struct AuditLogsDetailView: View {
                                     Text(event.ruleIDs.joined(separator: ", "))
                                         .lineLimit(1)
                                     Text("·")
-                                    Text("\(event.originalLength) 字符")
+                                    Text(l10n.t("\(event.originalLength) 字符", "\(event.originalLength) chars"))
                                         .monospacedDigit()
                                 }
                                 .font(.caption)
@@ -925,21 +1010,24 @@ private struct AuditLogsDetailView: View {
                             }
                         }
                         .contextMenu {
-                            Button("复制审计摘要") {
-                                vm.copyToPasteboard("\(event.timestamp) [\(meta.title)] \(event.appName) (\(event.appBundleID)) 命中: \(event.ruleIDs.joined(separator: ", "))")
+                            Button(l10n.t("复制审计摘要", "Copy Audit Summary")) {
+                                vm.copyToPasteboard("\(event.timestamp) [\(meta.title)] \(event.appName) (\(event.appBundleID)) \(event.ruleIDs.joined(separator: ", "))")
                             }
-                            Button("在访达中显示日志文件") {
+                            Button(l10n.t("在访达中显示日志文件", "Reveal Log File in Finder")) {
                                 vm.openLogsFolder()
                             }
                         }
                     }
                 }
             } header: {
-                Text("最近拦截记录")
+                Text(l10n.t("最近拦截记录", "Recent Interceptions"))
             } footer: {
-                Text("仅记录时间、目标应用与命中规则元数据，绝不落盘任何敏感原文。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(l10n.t(
+                    "仅记录时间、目标应用与命中规则元数据，绝不落盘任何敏感原文。",
+                    "Logs timestamps, target apps, and rule IDs only — never writes plaintext secrets to disk."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -947,9 +1035,9 @@ private struct AuditLogsDetailView: View {
 
     private func actionMeta(for action: String) -> (title: String, symbol: String, color: Color) {
         switch action {
-        case "redacted": return ("弹窗脱敏", "checkmark.shield.fill", .green)
-        case "allowed_once": return ("本次放行", "exclamationmark.triangle.fill", .orange)
-        case "silent_redact": return ("静默脱敏", "wand.and.stars", .blue)
+        case "redacted": return (l10n.t("弹窗脱敏", "Redacted"), "checkmark.shield.fill", .green)
+        case "allowed_once": return (l10n.t("本次放行", "Allowed Once"), "exclamationmark.triangle.fill", .orange)
+        case "silent_redact": return (l10n.t("静默脱敏", "Silent Redact"), "wand.and.stars", .blue)
         default: return (action, "info.circle", .secondary)
         }
     }
@@ -959,6 +1047,7 @@ private struct AuditLogsDetailView: View {
 
 private struct SandboxDetailView: View {
     @ObservedObject var vm: MainViewModel
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
@@ -966,10 +1055,10 @@ private struct SandboxDetailView: View {
                 // Left Pane: Input
                 VStack(alignment: .leading, spacing: Space.sm) {
                     HStack(alignment: .firstTextBaseline) {
-                        Label("原文输入", systemImage: "doc.text")
+                        Label(l10n.t("原文输入", "Original Input"), systemImage: "doc.text")
                             .font(.headline)
                         Spacer()
-                        Text("\(vm.sandboxInput.count) 字符")
+                        Text(l10n.t("\(vm.sandboxInput.count) 字符", "\(vm.sandboxInput.count) chars"))
                             .font(.caption)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -1000,11 +1089,11 @@ private struct SandboxDetailView: View {
                 // Right Pane: Redacted Output
                 VStack(alignment: .leading, spacing: Space.sm) {
                     HStack(alignment: .firstTextBaseline) {
-                        Label("脱敏预览", systemImage: "checkmark.shield")
+                        Label(l10n.t("脱敏预览", "Redacted Preview"), systemImage: "checkmark.shield")
                             .font(.headline)
                             .foregroundStyle(.green)
                         Spacer()
-                        Text("绿色高亮为脱敏替换内容")
+                        Text(l10n.t("绿色高亮为脱敏替换内容", "Green highlights show redacted tokens"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1032,18 +1121,21 @@ private struct SandboxDetailView: View {
             // Bottom Status Bar (4pt grid)
             HStack(spacing: Space.sm) {
                 if vm.sandboxSummaries.isEmpty {
-                    Label("未检测到敏感信息（纯本地实时分析）", systemImage: "checkmark.circle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.green)
+                    Label(
+                        l10n.t("未检测到敏感信息（纯本地实时分析）", "No sensitive data detected (100% local real-time scan)"),
+                        systemImage: "checkmark.circle.fill"
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.green)
                 } else {
-                    Label("命中规则：", systemImage: "exclamationmark.triangle.fill")
+                    Label(l10n.t("命中规则：", "Matched:"), systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
                         .foregroundStyle(.orange)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: Space.sm) {
                             ForEach(vm.sandboxSummaries, id: \.ruleID) { item in
-                                Text("\(item.ruleName) ×\(item.count)")
+                                Text("\(l10n.ruleName(id: item.ruleID, fallback: item.ruleName)) ×\(item.count)")
                                     .font(.caption)
                                     .fontWeight(.medium)
                                     .monospacedDigit()

@@ -5,11 +5,12 @@ struct AppConfig: Codable {
     var enabled: Bool
     var autoDiscoverAIApps: Bool
     var maxScanSizeKB: Int                // 0 = unlimited; default 2048 (2 MB)
+    var language: AppLanguage             // UI language ("zh-Hans" | "en")
     var monitoredApps: [String: String]   // bundleID -> displayName
     var disabledApps: [String]            // user explicitly unchecked bundleIDs
 
     enum CodingKeys: String, CodingKey {
-        case mode, enabled, autoDiscoverAIApps, maxScanSizeKB, monitoredApps, disabledApps
+        case mode, enabled, autoDiscoverAIApps, maxScanSizeKB, language, monitoredApps, disabledApps
     }
 
     init(
@@ -17,6 +18,7 @@ struct AppConfig: Codable {
         enabled: Bool,
         autoDiscoverAIApps: Bool,
         maxScanSizeKB: Int = 2048,
+        language: AppLanguage = AppLanguage.systemDefault,
         monitoredApps: [String: String],
         disabledApps: [String]
     ) {
@@ -24,6 +26,7 @@ struct AppConfig: Codable {
         self.enabled = enabled
         self.autoDiscoverAIApps = autoDiscoverAIApps
         self.maxScanSizeKB = maxScanSizeKB
+        self.language = language
         self.monitoredApps = monitoredApps
         self.disabledApps = disabledApps
     }
@@ -35,6 +38,7 @@ struct AppConfig: Codable {
         self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? def.enabled
         self.autoDiscoverAIApps = try c.decodeIfPresent(Bool.self, forKey: .autoDiscoverAIApps) ?? def.autoDiscoverAIApps
         self.maxScanSizeKB = try c.decodeIfPresent(Int.self, forKey: .maxScanSizeKB) ?? def.maxScanSizeKB
+        self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? def.language
         self.monitoredApps = try c.decodeIfPresent([String: String].self, forKey: .monitoredApps) ?? def.monitoredApps
         self.disabledApps = try c.decodeIfPresent([String].self, forKey: .disabledApps) ?? def.disabledApps
     }
@@ -45,6 +49,7 @@ struct AppConfig: Codable {
             enabled: true,
             autoDiscoverAIApps: true,
             maxScanSizeKB: 2048,
+            language: AppLanguage.systemDefault,
             monitoredApps: [
                 "com.openai.codex": "Codex",
                 "com.openai.chat": "ChatGPT",
@@ -79,10 +84,12 @@ final class ConfigStore {
         guard FileManager.default.fileExists(atPath: configURL.path),
               let data = try? Data(contentsOf: configURL),
               let decoded = try? JSONDecoder().decode(AppConfig.self, from: data) else {
+            LocalizationManager.shared.setLanguage(config.language)
             save()
             return
         }
         self.config = decoded
+        LocalizationManager.shared.setLanguage(decoded.language)
     }
 
     func save() {
@@ -110,6 +117,12 @@ final class ConfigStore {
 
     func setMaxScanSizeKB(_ kb: Int) {
         config.maxScanSizeKB = max(0, kb)
+        save()
+    }
+
+    func setLanguage(_ language: AppLanguage) {
+        config.language = language
+        LocalizationManager.shared.setLanguage(language)
         save()
     }
 
