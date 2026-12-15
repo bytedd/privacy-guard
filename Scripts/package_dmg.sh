@@ -43,6 +43,7 @@ echo "==> Creating temporary read-write DMG..."
 hdiutil create \
     -srcfolder "$STAGING_DIR" \
     -volname "$VOL_NAME" \
+    -size 32m \
     -fs HFS+ \
     -fsargs "-c c=64,a=16,e=16" \
     -format UDRW \

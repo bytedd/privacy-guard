@@ -176,6 +176,17 @@ final class Redactor {
             let suffix = String(chars.suffix(4))
             return "\(prefix)********\(suffix)"
         }
+        if chars.count >= 6 {
+            let prefix = String(chars.prefix(2))
+            let suffix = String(chars.suffix(2))
+            let maskLen = max(3, chars.count - 4)
+            return "\(prefix)\(String(repeating: "*", count: maskLen))\(suffix)"
+        }
+        if chars.count >= 4 {
+            let prefix = String(chars.prefix(1))
+            let suffix = String(chars.suffix(1))
+            return "\(prefix)***\(suffix)"
+        }
         return "[REDACTED]"
     }
 

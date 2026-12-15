@@ -29,6 +29,28 @@ enum SelfTestRunner {
                 forbiddenSubstrings: ["sk-proj-abcdefghijklmnopqrstuvwxyz123456", "SuperSecret99", "10.20.30.40"]
             ),
             Case(
+                name: "私钥块、GitHub Token、AWS Key、Anthropic Key 与 JWT 全覆盖",
+                input: """
+                -----BEGIN RSA PRIVATE KEY-----
+                MIIEowIBAAKCAQEA0Z3VS5JJcds3xfn/ygWyF8PbnGy0AHB7Mhg
+                -----END RSA PRIVATE KEY-----
+                GH=ghp_1234567890abcdefghij1234567890
+                AWS=AKIAIOSFODNN7EXAMPLE
+                CLAUDE=sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456
+                JWT=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U
+                """,
+                expectSensitive: true,
+                expectedSubstrings: ["[PRIVATE_KEY_1]", "[GITHUB_TOKEN_1]", "[AWS_ACCESS_KEY_1]", "[ANTHROPIC_KEY_1]", "[JWT_TOKEN_1]"],
+                forbiddenSubstrings: ["MIIEowIBAAKCAQEA", "ghp_1234567890", "AKIAIOSFODNN7EXAMPLE", "sk-ant-api03", "eyJhbGciOiJIUzI1NiJ9"]
+            ),
+            Case(
+                name: "占位符敏感配置键值对不误报",
+                input: "password=\"changeme\" api_key=\"<YOUR_API_KEY>\" secret=\"********\" token=undefined",
+                expectSensitive: false,
+                expectedSubstrings: ["changeme", "<YOUR_API_KEY>"],
+                forbiddenSubstrings: ["[SECRET_KV_1]"]
+            ),
+            Case(
                 name: "合法身份证号校验通过（GB 11643-1999）",
                 input: "证件号 11010519491231002X",
                 expectSensitive: true,
@@ -113,21 +135,79 @@ enum SelfTestRunner {
             fputs("[FAIL] 超长文本 UTF-8 多字节前段安全切片\n", stderr)
         }
 
-        // UI & State QA tests (MainViewModel navigation, filters, sandbox, mode & pause state)
-        let uiChecksPassed = runViewModelQATests(scanner: scanner)
-        if uiChecksPassed {
+        // Test short-string partialMask (e.g., 7-char China License Plate preset)
+        let platePassed = runLicensePlatePartialMaskTest()
+        if platePassed {
             passed += 1
-            print("[PASS] 主界面状态机、5 分页切换、搜索筛选与沙盒联动测试")
+            print("[PASS] 短字符串局部掩码（车牌号 沪AD12345 -> 沪A****45）")
         } else {
-            fputs("[FAIL] 主界面状态机、5 分页切换、搜索筛选与沙盒联动测试\n", stderr)
+            fputs("[FAIL] 短字符串局部掩码（车牌号）\n", stderr)
         }
 
-        let total = cases.count + 2
+        // Test backward-compatible AppConfig decoding (legacy config.json without language/maxScanSizeKB)
+        let compatPassed = runLegacyConfigCompatibilityTest()
+        if compatPassed {
+            passed += 1
+            print("[PASS] 旧版 config.json 向后兼容解码测试")
+        } else {
+            fputs("[FAIL] 旧版 config.json 向后兼容解码测试\n", stderr)
+        }
+
+        // Test bilingual switching, localization persistence, and audit zero-plaintext guarantee
+        let uiChecksPassed = runViewModelAndBilingualQATests(scanner: scanner)
+        if uiChecksPassed {
+            passed += 1
+            print("[PASS] 主界面状态机、双语切换、自定义规则与零明文审计日志测试")
+        } else {
+            fputs("[FAIL] 主界面状态机、双语切换、自定义规则与零明文审计日志测试\n", stderr)
+        }
+
+        let total = cases.count + 4
         print("Self-test summary: \(passed)/\(total) passed.")
         return passed == total ? 0 : 1
     }
 
-    private static func runViewModelQATests(scanner: ScannerService) -> Bool {
+    private static func runLicensePlatePartialMaskTest() -> Bool {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("privacy-guard-plate-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let extPath = tempDir.appendingPathComponent("pii-rules.json").path
+        let extEngine = RuleEngine(externalRulePath: extPath)
+        guard let plateTemplate = RuleDemoTemplate.presets.first(where: { $0.rule.id == "cn_license_plate" }) else {
+            return false
+        }
+        do {
+            try extEngine.saveExternalRules([plateTemplate.rule])
+            let res = ScannerService(ruleEngine: extEngine).scan("车辆 沪AD12345 进场", checkHotReload: false)
+            return res.hasSensitiveData && res.redactedText.contains("沪A****45") && !res.redactedText.contains("沪AD12345")
+        } catch {
+            return false
+        }
+    }
+
+    private static func runLegacyConfigCompatibilityTest() -> Bool {
+        let legacyJSON = """
+        {
+          "mode": "silent_redact",
+          "enabled": true,
+          "autoDiscoverAIApps": false,
+          "monitoredApps": { "com.openai.chat": "ChatGPT" },
+          "disabledApps": ["com.openai.codex"]
+        }
+        """
+        guard let data = legacyJSON.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(AppConfig.self, from: data) else {
+            return false
+        }
+        return decoded.mode == .silentRedact
+            && decoded.maxScanSizeKB == 2048
+            && decoded.monitoredApps["com.openai.chat"] == "ChatGPT"
+            && decoded.disabledApps == ["com.openai.codex"]
+    }
+
+    private static func runViewModelAndBilingualQATests(scanner: ScannerService) -> Bool {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("privacy-guard-selftest-\(UUID().uuidString)", isDirectory: true)
         defer {
@@ -158,7 +238,17 @@ enum SelfTestRunner {
             guard vm.activeTab == tab else { return false }
         }
 
-        // 2. Guard pause / resume / toggle
+        // 2. Bilingual switching & persistence
+        vm.setLanguage(.en)
+        guard vm.language == .en, L10n.isEnglish, MainTab.general.title == "General" else { return false }
+        guard L10n.category("密钥凭证") == "Credentials" else { return false }
+        let reloadedStore = ConfigStore(directory: tempDir.appendingPathComponent("config", isDirectory: true))
+        guard reloadedStore.config.language == .en else { return false }
+
+        vm.setLanguage(.zhHans)
+        guard vm.language == .zhHans, !L10n.isEnglish, MainTab.general.title == "通用设置" else { return false }
+
+        // 3. Guard pause / resume / toggle
         vm.setGuardEnabled(true)
         guard vm.isGuardActive else { return false }
         vm.togglePause5Minutes()
@@ -166,19 +256,19 @@ enum SelfTestRunner {
         vm.togglePause5Minutes()
         guard vm.remainingPauseSeconds == 0, vm.isGuardActive else { return false }
 
-        // 3. Mode & max scan size switching
+        // 4. Mode & max scan size switching
         vm.setMode(.silentRedact)
         guard vm.mode == .silentRedact else { return false }
         vm.setMaxScanSizeKB(5120)
         guard vm.maxScanSizeKB == 5120 else { return false }
 
-        // 4. Rule category filter
+        // 5. Rule category filter
         vm.selectedRuleCategory = "密钥凭证"
         guard !vm.filteredRules.isEmpty, vm.filteredRules.allSatisfy({ $0.category == "密钥凭证" }) else { return false }
         vm.selectedRuleCategory = "全部"
         guard vm.filteredRules.count == vm.ruleItems.count else { return false }
 
-        // 5. Sandbox live redaction
+        // 6. Sandbox live redaction
         vm.sandboxInput = "测试 13912345678"
         vm.runSandboxScan()
         guard !vm.sandboxSummaries.isEmpty else { return false }
@@ -186,7 +276,7 @@ enum SelfTestRunner {
         vm.runSandboxScan()
         guard vm.sandboxSummaries.isEmpty else { return false }
 
-        // 6. External custom rules CRUD round-trip
+        // 7. External custom rules CRUD round-trip
         let extPath = tempDir.appendingPathComponent("pii-rules.json").path
         let extEngine = RuleEngine(externalRulePath: extPath)
         let customRule = PIIRule(
@@ -209,6 +299,23 @@ enum SelfTestRunner {
             try extEngine.saveExternalRules([])
             guard extEngine.loadExternalRules().isEmpty else { return false }
         } catch {
+            return false
+        }
+
+        // 8. Audit logger metadata-only guarantee (never persists raw secrets)
+        let secretPayload = "API Key: sk-proj-supersecretvalue1234567890"
+        let scanRes = scanner.scan(secretPayload, checkHotReload: false)
+        auditLogger.record(action: "redacted", appBundleID: "com.openai.chat", appName: "ChatGPT", result: scanRes)
+        // Wait briefly for async audit write
+        Thread.sleep(forTimeInterval: 0.15)
+        if let logContent = try? String(contentsOf: auditLogger.logFileURL, encoding: .utf8) {
+            if logContent.contains("sk-proj-supersecretvalue1234567890") {
+                return false
+            }
+            if !logContent.contains("openai_api_key") || !logContent.contains("com.openai.chat") {
+                return false
+            }
+        } else {
             return false
         }
 

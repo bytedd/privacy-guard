@@ -271,8 +271,8 @@ final class ClipboardMonitor {
             return
         }
 
-        // Never filter or overwrite image pasteboard items (even if browsers also attach URL/filename text)
-        if !Self.imagePasteboardTypes.isDisjoint(with: types) {
+        // Never filter or overwrite image or Finder file-copy pasteboard items
+        if !Self.imagePasteboardTypes.isDisjoint(with: types) || types.contains(.fileURL) {
             lastScannedChangeCount = currentCount
             return
         }
