@@ -498,83 +498,110 @@ struct ModernMainView: View {
     private var detailToolbar: some ToolbarContent {
         switch vm.activeTab {
         case .general:
-            ToolbarItem(placement: .primaryAction) {
-                if vm.isEnabled {
-                    Button {
-                        vm.togglePause5Minutes()
-                    } label: {
-                        Label(
-                            vm.remainingPauseSeconds > 0 ? "立即恢复" : "暂停 5 分钟",
-                            systemImage: vm.remainingPauseSeconds > 0 ? "play.fill" : "pause.fill"
-                        )
-                        .labelStyle(.titleAndIcon)
-                    }
-                    .help(vm.remainingPauseSeconds > 0 ? "立即恢复剪贴板防护" : "临时暂停剪贴板防护 5 分钟")
-                }
-            }
+            generalToolbar
 
         case .apps:
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    vm.scanAndRefreshApps()
-                } label: {
-                    Label("扫描并刷新", systemImage: "arrow.clockwise")
-                }
-                .help("扫描本机已安装的 AI 客户端并刷新运行中应用列表")
-            }
+            appsToolbar
 
         case .rules:
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    vm.reloadRules()
-                } label: {
-                    Label("重新加载", systemImage: "arrow.clockwise")
-                }
-                .help("重新加载内置与外部脱敏规则")
-
-                Button {
-                    vm.isCustomRulesSheetPresented = true
-                } label: {
-                    Label("自定义规则", systemImage: "doc.badge.plus")
-                }
-                .help("打开自定义规则管理面板（含示例模板与增删改）")
-            }
+            rulesToolbar
 
         case .logs:
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    vm.refreshLogs()
-                } label: {
-                    Label("刷新日志", systemImage: "arrow.clockwise")
-                }
-                .help("刷新最新审计记录")
-
-                Button {
-                    vm.openLogsFolder()
-                } label: {
-                    Label("在访达中显示", systemImage: "folder")
-                }
-                .help("打开本地审计日志目录")
-            }
+            logsToolbar
 
         case .sandbox:
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    vm.resetSandboxSample()
-                } label: {
-                    Label("重置示例", systemImage: "arrow.uturn.backward")
-                        .labelStyle(.titleAndIcon)
-                }
-                .help("恢复默认脱敏测试文本")
+            sandboxToolbar
+        }
+    }
 
+    @ToolbarContentBuilder
+    private var generalToolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            if vm.isEnabled {
                 Button {
-                    vm.onTriggerTestPopup?()
+                    vm.togglePause5Minutes()
                 } label: {
-                    Label("测试拦截弹窗", systemImage: "play.fill")
-                        .labelStyle(.titleAndIcon)
+                    generalPauseLabel
                 }
-                .help("使用模拟数据预览拦截确认弹窗")
+                .help(vm.remainingPauseSeconds > 0 ? "立即恢复剪贴板防护" : "临时暂停剪贴板防护 5 分钟")
             }
+        }
+    }
+
+    private var generalPauseLabel: some View {
+        let isPaused = vm.remainingPauseSeconds > 0
+        return Label(isPaused ? "立即恢复" : "暂停 5 分钟", systemImage: isPaused ? "play.fill" : "pause.fill")
+            .labelStyle(.titleAndIcon)
+    }
+
+    @ToolbarContentBuilder
+    private var appsToolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                vm.scanAndRefreshApps()
+            } label: {
+                Label("扫描并刷新", systemImage: "arrow.clockwise")
+            }
+            .help("扫描本机已安装的 AI 客户端并刷新运行中应用列表")
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var rulesToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                vm.reloadRules()
+            } label: {
+                Label("重新加载", systemImage: "arrow.clockwise")
+            }
+            .help("重新加载内置与外部脱敏规则")
+
+            Button {
+                vm.isCustomRulesSheetPresented = true
+            } label: {
+                Label("自定义规则", systemImage: "doc.badge.plus")
+            }
+            .help("打开自定义规则管理面板（含示例模板与增删改）")
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var logsToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                vm.refreshLogs()
+            } label: {
+                Label("刷新日志", systemImage: "arrow.clockwise")
+            }
+            .help("刷新最新审计记录")
+
+            Button {
+                vm.openLogsFolder()
+            } label: {
+                Label("在访达中显示", systemImage: "folder")
+            }
+            .help("打开本地审计日志目录")
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var sandboxToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                vm.resetSandboxSample()
+            } label: {
+                Label("重置示例", systemImage: "arrow.uturn.backward")
+                    .labelStyle(.titleAndIcon)
+            }
+            .help("恢复默认脱敏测试文本")
+
+            Button {
+                vm.onTriggerTestPopup?()
+            } label: {
+                Label("测试拦截弹窗", systemImage: "play.fill")
+                    .labelStyle(.titleAndIcon)
+            }
+            .help("使用模拟数据预览拦截确认弹窗")
         }
     }
 
