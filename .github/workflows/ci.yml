@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Build PrivacyGuard.app and run self-test
         run: |
@@ -31,8 +33,39 @@ jobs:
           name: PrivacyGuard-macOS-arm64
           path: build/PrivacyGuard-macOS-arm64.zip
 
+      - name: Determine release tag
+        id: version
+        if: github.event_name == 'push'
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            # Skip auto-tagging if HEAD is already tagged with a v* release
+            if [[ -n "$(git tag --points-at HEAD --list 'v*')" ]]; then
+              echo "HEAD already has a release tag, skipping auto-increment."
+              exit 0
+            fi
+
+            LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
+            if [[ -z "$LATEST_TAG" ]]; then
+              NEXT_TAG="v1.0.0"
+            else
+              VER="${LATEST_TAG#v}"
+              IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
+              NEXT_TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+            fi
+            echo "Auto-releasing tag: $NEXT_TAG"
+            echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
           files: build/PrivacyGuard-macOS-arm64.zip
