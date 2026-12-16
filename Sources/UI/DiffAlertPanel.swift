@@ -11,6 +11,7 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
     private var panel: NSWindow?
     private var completion: ((DiffAlertAction) -> Void)?
     private var completed = false
+    private var previousActiveApp: NSRunningApplication?
 
     private let maxPreviewUTF16Length = 20_000
 
@@ -26,6 +27,12 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
         }
         self.completion = completion
         self.completed = false
+        let front = NSWorkspace.shared.frontmostApplication
+        if front?.bundleIdentifier != Bundle.main.bundleIdentifier {
+            self.previousActiveApp = front
+        } else {
+            self.previousActiveApp = nil
+        }
 
         let width: CGFloat = 600
         let height: CGFloat = 540
@@ -296,8 +303,13 @@ final class DiffAlertPanelController: NSObject, NSWindowDelegate {
     private func finish(with action: DiffAlertAction) {
         guard !completed else { return }
         completed = true
+        let targetApp = previousActiveApp
+        previousActiveApp = nil
         panel?.orderOut(nil)
         panel = nil
+        if let targetApp = targetApp, !targetApp.isTerminated {
+            targetApp.activate(options: [])
+        }
         let cb = completion
         completion = nil
         cb?(action)
@@ -378,17 +390,19 @@ private final class AlertActionButton: NSButton {
     }
 
     override func updateLayer() {
-        switch buttonStyle {
-        case .primary:
-            let baseColor = NSColor.systemBlue
-            let fillColor = isHighlighted ? (baseColor.blended(withFraction: 0.22, of: .black) ?? baseColor) : baseColor
-            layer?.backgroundColor = fillColor.cgColor
-            layer?.borderColor = nil
-        case .secondary:
-            let baseColor = NSColor.controlBackgroundColor
-            let fillColor = isHighlighted ? (baseColor.blended(withFraction: 0.12, of: .labelColor) ?? baseColor) : baseColor
-            layer?.backgroundColor = fillColor.cgColor
-            layer?.borderColor = NSColor.separatorColor.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            switch buttonStyle {
+            case .primary:
+                let baseColor = NSColor.systemBlue
+                let fillColor = isHighlighted ? (baseColor.blended(withFraction: 0.22, of: .black) ?? baseColor) : baseColor
+                layer?.backgroundColor = fillColor.cgColor
+                layer?.borderColor = nil
+            case .secondary:
+                let baseColor = NSColor.controlBackgroundColor
+                let fillColor = isHighlighted ? (baseColor.blended(withFraction: 0.12, of: .labelColor) ?? baseColor) : baseColor
+                layer?.backgroundColor = fillColor.cgColor
+                layer?.borderColor = NSColor.separatorColor.cgColor
+            }
         }
     }
 }

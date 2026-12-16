@@ -34,13 +34,52 @@ final class SingleInstanceLock {
 
 private let reopenNotificationName = Notification.Name("org.privacyguard.app.reopen")
 
+private func isCLIFlagToken(_ arg: String) -> Bool {
+    if arg == "--" { return true }
+    if arg.hasPrefix("--") {
+        guard let next = arg.dropFirst(2).first else { return false }
+        return next.isLetter
+    }
+    if arg.hasPrefix("-") && arg.count == 2 {
+        return arg.last?.isLetter == true
+    }
+    return false
+}
+
 func runCLICheck(arguments: [String]) -> Int32 {
-    let redactedOnly = arguments.contains("--redacted-only")
-    let filtered = arguments.filter { $0 != "--check" && $0 != "--redacted-only" }
+    var redactedOnly = false
+    var positional: [String] = []
+    var afterDoubleDash = false
+
+    for arg in arguments {
+        if afterDoubleDash {
+            positional.append(arg)
+            continue
+        }
+        if arg == "--" {
+            afterDoubleDash = true
+            continue
+        }
+        switch arg {
+        case "--check":
+            continue
+        case "--redacted-only":
+            redactedOnly = true
+        case "--help", "-h":
+            print("Usage: PrivacyGuard --check [--redacted-only] [--] [text]\nReads from stdin when no text arguments are provided.\nExit codes: 0 = clean, 2 = sensitive data detected, 1 = invalid arguments.")
+            return 0
+        default:
+            if isCLIFlagToken(arg) {
+                fputs("Error: Unknown option '\(arg)'. Use --help for usage.\n", stderr)
+                return 1
+            }
+            positional.append(arg)
+        }
+    }
 
     let inputText: String
-    if !filtered.isEmpty {
-        inputText = filtered.joined(separator: " ")
+    if !positional.isEmpty {
+        inputText = positional.joined(separator: " ")
     } else {
         let data = FileHandle.standardInput.readDataToEndOfFile()
         inputText = String(data: data, encoding: .utf8) ?? ""
@@ -280,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.removeObserver(observer)
         }
         monitor.stop()
+        configStore.flushPendingSaves()
     }
 }
 

@@ -19,7 +19,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
     private var alertResetWorkItem: DispatchWorkItem?
     private var globalClickMonitor: Any?
     private var popoverCountdownTimer: Timer?
-    private var lastEventSummary: String = ""
+    private var lastEventSummaryProvider: (() -> String)? = nil
 
     init(
         configStore: ConfigStore,
@@ -77,6 +77,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
             return
         }
         closePopover()
+        monitor.setPromptActive(true)
         let sample = L10n.t(
             "测试文本：手机号 13812345678，API Key: sk-proj-abcdefghijklmnopqrstuvwxyz123456",
             "Sample text: Phone 13812345678, API Key: sk-proj-abcdefghijklmnopqrstuvwxyz123456"
@@ -92,13 +93,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
             guard let self = self else { return }
             switch action {
             case .replaceWithRedacted:
-                self.lastEventSummary = L10n.t("测试弹窗：已选择替换为脱敏文本", "Test popup: Kept redacted text")
+                self.lastEventSummaryProvider = { L10n.t("测试弹窗：已选择替换为脱敏文本", "Test popup: Kept redacted text") }
             case .allowOnce:
-                self.lastEventSummary = L10n.t("测试弹窗：已选择本次放行原文", "Test popup: Allowed original once")
+                self.lastEventSummaryProvider = { L10n.t("测试弹窗：已选择本次放行原文", "Test popup: Allowed original once") }
             case .pauseFiveMinutes:
                 self.monitor.pauseFor(seconds: 300)
-                self.lastEventSummary = L10n.t("已暂停防护 5 分钟", "Paused protection for 5 min")
+                self.lastEventSummaryProvider = { L10n.t("已暂停防护 5 分钟", "Paused protection for 5 min") }
             }
+            self.monitor.setPromptActive(false)
             self.refreshIconFromState()
             self.onDataUpdated?()
         }
@@ -197,7 +199,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
         popoverVM.monitoredAppCount = configStore.config.monitoredApps.count
         popoverVM.ruleCount = scanner.ruleEngine.compiledRules.count
         popoverVM.externalRulesLoaded = scanner.ruleEngine.externalRulesLoaded
-        popoverVM.lastEventSummary = lastEventSummary
+        popoverVM.lastEventSummary = lastEventSummaryProvider?() ?? ""
     }
 
     private func wirePopoverActions() {
@@ -241,7 +243,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
             guard let self = self else { return }
             self.scanner.reloadRules()
             let count = self.scanner.ruleEngine.compiledRules.count
-            self.lastEventSummary = L10n.t("已重新加载 \(count) 条规则", "Reloaded \(count) rules")
+            self.lastEventSummaryProvider = { L10n.t("已重新加载 \(count) 条规则", "Reloaded \(count) rules") }
             self.syncPopoverModel()
             self.onDataUpdated?()
         }
@@ -313,7 +315,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
         appBundleID: String
     ) {
         flashAlertIcon()
-        lastEventSummary = "\(appName)：\(result.summaryDescription)"
+        lastEventSummaryProvider = { L10n.t("\(appName)：\(result.summaryDescription)", "\(appName): \(result.summaryDescription)") }
         syncPopoverModel()
 
         alertController.present(
@@ -331,7 +333,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
                     appBundleID: appBundleID,
                     appName: appName
                 )
-                self.lastEventSummary = L10n.t("已脱敏（\(appName)）：\(result.summaryDescription)", "Redacted (\(appName)): \(result.summaryDescription)")
+                self.lastEventSummaryProvider = { L10n.t("已脱敏（\(appName)）：\(result.summaryDescription)", "Redacted (\(appName)): \(result.summaryDescription)") }
             case .allowOnce:
                 self.monitor.restoreAndAllowOnce(
                     originalText: originalText,
@@ -339,11 +341,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
                     appBundleID: appBundleID,
                     appName: appName
                 )
-                self.lastEventSummary = L10n.t("已放行（\(appName)）：\(result.summaryDescription)", "Allowed (\(appName)): \(result.summaryDescription)")
+                self.lastEventSummaryProvider = { L10n.t("已放行（\(appName)）：\(result.summaryDescription)", "Allowed (\(appName)): \(result.summaryDescription)") }
             case .pauseFiveMinutes:
                 self.monitor.restoreOriginalText(originalText)
                 self.monitor.pauseFor(seconds: 300)
-                self.lastEventSummary = L10n.t("已暂停防护 5 分钟", "Paused protection for 5 min")
+                self.lastEventSummaryProvider = { L10n.t("已暂停防护 5 分钟", "Paused protection for 5 min") }
             }
             self.monitor.setPromptActive(false)
             self.syncPopoverModel()
@@ -358,7 +360,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
         appBundleID: String
     ) {
         flashAlertIcon()
-        lastEventSummary = L10n.t("静默脱敏（\(appName)）：\(result.summaryDescription)", "Silent Redact (\(appName)): \(result.summaryDescription)")
+        lastEventSummaryProvider = { L10n.t("静默脱敏（\(appName)）：\(result.summaryDescription)", "Silent Redact (\(appName)): \(result.summaryDescription)") }
         syncPopoverModel()
         onDataUpdated?()
     }

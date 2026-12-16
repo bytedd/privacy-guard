@@ -70,9 +70,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         stopCountdownTimer()
-        // Hide Dock running indicator dot when main window is closed;
-        // keep background clipboard guard & menu bar icon alive.
-        NSApp.setActivationPolicy(.accessory)
+        // Hide Dock running indicator dot when main window is closed, unless an interception
+        // confirmation dialog is currently active (avoid disrupting its key focus).
+        if !monitor.isPromptCurrentlyActive {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 
     func refreshAll() {

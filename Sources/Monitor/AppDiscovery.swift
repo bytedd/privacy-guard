@@ -46,8 +46,44 @@ final class AppDiscovery {
         return false
     }
 
+    private let scanQueue = DispatchQueue(label: "org.privacyguard.app.app-discovery", qos: .utility)
+
+    func scanInstalledApplicationsAsync(completion: (([MonitoredAppInfo]) -> Void)? = nil) {
+        guard configStore.config.autoDiscoverAIApps else {
+            DispatchQueue.main.async { completion?([]) }
+            return
+        }
+        scanQueue.async { [weak self] in
+            guard let self = self else { return }
+            let addedFromDisk = self.scanInstalledApplicationsOnDisk()
+            DispatchQueue.main.async {
+                var allAdded = addedFromDisk
+                for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+                    if let info = self.inspectRunningApplication(app) {
+                        allAdded.append(info)
+                    }
+                }
+                completion?(allAdded)
+            }
+        }
+    }
+
     @discardableResult
     func scanInstalledApplications() -> [MonitoredAppInfo] {
+        guard configStore.config.autoDiscoverAIApps else { return [] }
+        var newlyAdded = scanInstalledApplicationsOnDisk()
+
+        // Also inspect currently running regular apps
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            if let info = inspectRunningApplication(app) {
+                newlyAdded.append(info)
+            }
+        }
+
+        return newlyAdded
+    }
+
+    private func scanInstalledApplicationsOnDisk() -> [MonitoredAppInfo] {
         guard configStore.config.autoDiscoverAIApps else { return [] }
 
         let searchDirs = [
@@ -58,42 +94,52 @@ final class AppDiscovery {
         var newlyAdded: [MonitoredAppInfo] = []
         let fm = FileManager.default
 
-        for dir in searchDirs {
-            guard let entries = try? fm.contentsOfDirectory(
-                at: dir,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ) else { continue }
+        func inspectAppBundle(at bundleURL: URL) {
+            let plistURL = bundleURL.appendingPathComponent("Contents/Info.plist")
+            guard let dict = NSDictionary(contentsOf: plistURL) as? [String: Any],
+                  let bundleID = dict["CFBundleIdentifier"] as? String,
+                  !bundleID.isEmpty else {
+                return
+            }
+            let displayName = (dict["CFBundleDisplayName"] as? String)
+                ?? (dict["CFBundleName"] as? String)
+                ?? bundleURL.deletingPathExtension().lastPathComponent
 
-            for entry in entries where entry.pathExtension.lowercased() == "app" {
-                let plistURL = entry.appendingPathComponent("Contents/Info.plist")
-                guard let dict = NSDictionary(contentsOf: plistURL) as? [String: Any],
-                      let bundleID = dict["CFBundleIdentifier"] as? String,
-                      !bundleID.isEmpty else {
-                    continue
-                }
-                let displayName = (dict["CFBundleDisplayName"] as? String)
-                    ?? (dict["CFBundleName"] as? String)
-                    ?? entry.deletingPathExtension().lastPathComponent
-
-                if isRecognizedAIClient(bundleID: bundleID, appName: displayName) {
-                    if configStore.registerAutoDiscoveredApp(bundleID: bundleID, displayName: displayName) {
-                        newlyAdded.append(
-                            MonitoredAppInfo(
-                                bundleID: bundleID,
-                                displayName: displayName,
-                                autoDiscovered: true
-                            )
+            if isRecognizedAIClient(bundleID: bundleID, appName: displayName) {
+                if configStore.registerAutoDiscoveredApp(bundleID: bundleID, displayName: displayName) {
+                    newlyAdded.append(
+                        MonitoredAppInfo(
+                            bundleID: bundleID,
+                            displayName: displayName,
+                            autoDiscovered: true
                         )
-                    }
+                    )
                 }
             }
         }
 
-        // Also inspect currently running regular apps
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            if let info = inspectRunningApplication(app) {
-                newlyAdded.append(info)
+        for dir in searchDirs {
+            guard let entries = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+
+            for entry in entries {
+                if entry.pathExtension.lowercased() == "app" {
+                    inspectAppBundle(at: entry)
+                } else if (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                    // Also inspect 1-level nested folders (e.g., ~/Applications/JetBrains Toolbox, /Applications/Setapp)
+                    if let subEntries = try? fm.contentsOfDirectory(
+                        at: entry,
+                        includingPropertiesForKeys: nil,
+                        options: [.skipsHiddenFiles]
+                    ) {
+                        for sub in subEntries where sub.pathExtension.lowercased() == "app" {
+                            inspectAppBundle(at: sub)
+                        }
+                    }
+                }
             }
         }
 

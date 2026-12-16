@@ -54,18 +54,39 @@ final class Redactor {
             return a.range.location < b.range.location
         }
 
+        // Maintain accepted spans sorted by start location for O(N log N) overlap arbitration.
         var accepted: [RawHit] = []
+        accepted.reserveCapacity(min(sortedByPrecedence.count, 64))
         for candidate in sortedByPrecedence {
-            let overlaps = accepted.contains { existing in
-                NSIntersectionRange(existing.range, candidate.range).length > 0
+            let candStart = candidate.range.location
+            let candEnd = NSMaxRange(candidate.range)
+
+            // Binary search for first accepted span with location >= candStart
+            var lo = 0
+            var hi = accepted.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if accepted[mid].range.location < candStart {
+                    lo = mid + 1
+                } else {
+                    hi = mid
+                }
+            }
+
+            var overlaps = false
+            if lo > 0 && NSMaxRange(accepted[lo - 1].range) > candStart {
+                overlaps = true
+            }
+            if !overlaps && lo < accepted.count && accepted[lo].range.location < candEnd {
+                overlaps = true
             }
             if !overlaps {
-                accepted.append(candidate)
+                accepted.insert(candidate, at: lo)
             }
         }
 
-        // Sort accepted spans in document order so placeholder numbering and offset shifts are deterministic
-        let ordered = accepted.sorted { $0.range.location < $1.range.location }
+        // Already sorted in document order so placeholder numbering and offset shifts are deterministic
+        let ordered = accepted
 
         var placeholderCounter: [String: Int] = [:]
         var valueMapping: [String: String] = [:]
@@ -242,10 +263,31 @@ final class Redactor {
         return false
     }
 
-    /// GB 11643-1999 ISO 7064:1983.MOD 11-2 checksum verification for 18-digit Chinese ID cards.
+    /// GB 11643-1999 ISO 7064:1983.MOD 11-2 checksum + valid Gregorian birth date verification for 18-digit Chinese ID cards.
     static func isValidChineseIDCard(_ id: String) -> Bool {
         let chars = Array(id.uppercased())
         guard chars.count == 18 else { return false }
+
+        // Validate real calendar date (rejects e.g. Feb 31 or non-leap Feb 29)
+        guard let year = Int(String(chars[6..<10])),
+              let month = Int(String(chars[10..<12])),
+              let day = Int(String(chars[12..<14])),
+              (1900...2099).contains(year),
+              (1...12).contains(month) else {
+            return false
+        }
+        let maxDay: Int
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: maxDay = 31
+        case 4, 6, 9, 11: maxDay = 30
+        case 2:
+            let isLeap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+            maxDay = isLeap ? 29 : 28
+        default:
+            return false
+        }
+        guard (1...maxDay).contains(day) else { return false }
+
         let weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
         let checkMap: [Character] = ["1", "0", "X", "9", "8", "7", "6", "5", "4", "3", "2"]
         var sum = 0

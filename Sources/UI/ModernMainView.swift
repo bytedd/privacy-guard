@@ -414,7 +414,12 @@ final class MainViewModel: ObservableObject {
         configStore.setAutoDiscover(enabled)
         autoDiscoverAIApps = enabled
         if enabled {
-            _ = appDiscovery.scanInstalledApplications()
+            appDiscovery.scanInstalledApplicationsAsync { [weak self] _ in
+                guard let self = self else { return }
+                self.refreshApps()
+                self.refreshStatus()
+                self.onStateChanged?()
+            }
         }
         refreshApps()
         refreshStatus()
@@ -422,10 +427,13 @@ final class MainViewModel: ObservableObject {
     }
 
     func scanAndRefreshApps() {
-        _ = appDiscovery.scanInstalledApplications()
         refreshApps()
-        refreshStatus()
-        onStateChanged?()
+        appDiscovery.scanInstalledApplicationsAsync { [weak self] _ in
+            guard let self = self else { return }
+            self.refreshApps()
+            self.refreshStatus()
+            self.onStateChanged?()
+        }
     }
 
     func setAppMonitored(bundleID: String, name: String, monitored: Bool) {

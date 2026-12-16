@@ -112,10 +112,19 @@ final class RuleEngine {
                 priority: 85
             ),
             PIIRule(
+                id: "bearer_token",
+                name: "Bearer Token",
+                category: "密钥凭证",
+                pattern: #"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}\b"#,
+                placeholder: "BEARER_TOKEN",
+                style: .placeholder,
+                priority: 84
+            ),
+            PIIRule(
                 id: "generic_secret_kv",
                 name: "敏感配置键值对",
                 category: "密钥凭证",
-                pattern: #"(?i)\b(?:password|passwd|pwd|secret|api_key|apikey|access_token|auth_token|private_key)\s*[:=]\s*["']?[^\s"']{6,}["']?"#,
+                pattern: #"(?i)(?<![A-Za-z0-9_])["']?(?:[A-Za-z0-9_-]*?(?:password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key))["']?\s*[:=]\s*["']?[^\s"',;}{]{6,}["']?"#,
                 placeholder: "SECRET_KV",
                 style: .placeholder,
                 priority: 80
@@ -278,13 +287,18 @@ final class RuleEngine {
     func saveExternalRules(_ rules: [PIIRule]) throws {
         let url = URL(fileURLWithPath: externalRulePath)
         let dir = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: dir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
 
         let payload = ExternalRuleFile(version: 1, rules: rules)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(payload)
         try data.write(to: url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         reloadRules()
     }
 }

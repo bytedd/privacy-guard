@@ -83,6 +83,7 @@ final class LocalizationManager: ObservableObject {
         case "github_token": return "GitHub Token"
         case "aws_access_key": return "AWS Access Key"
         case "jwt_token": return "JWT Token"
+        case "bearer_token": return "Bearer Token"
         case "generic_secret_kv": return "Secret Key-Value Pair"
         case "cn_id_card": return "China Resident ID"
         case "cn_mobile_phone": return "China Mobile Phone"

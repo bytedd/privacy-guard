@@ -33,6 +33,11 @@ final class ClipboardMonitor {
         NSPasteboard.PasteboardType("public.gif"),
         NSPasteboard.PasteboardType("public.webp")
     ]
+    private static let richTextPasteboardTypes: Set<NSPasteboard.PasteboardType> = [
+        .html,
+        .rtf,
+        .rtfd
+    ]
 
     private let scanner: ScannerService
     private let configStore: ConfigStore
@@ -94,7 +99,11 @@ final class ClipboardMonitor {
     }
 
     func start() {
-        _ = appDiscovery.scanInstalledApplications()
+        appDiscovery.scanInstalledApplicationsAsync { [weak self] added in
+            guard let self = self, !added.isEmpty else { return }
+            self.updatePollingState()
+            self.delegate?.monitorDidChangeState(self)
+        }
         lastScannedChangeCount = nil
 
         if let front = NSWorkspace.shared.frontmostApplication {
@@ -292,24 +301,17 @@ final class ClipboardMonitor {
         }
 
         // Pre-check pasteboard types before fetching string
-        guard let types = pb.types, types.contains(.string) else {
+        guard let types = pb.types else {
             lastScannedChangeCount = currentCount
             return
         }
 
-        // Never filter or overwrite image or Finder file-copy pasteboard items
-        if !Self.imagePasteboardTypes.isDisjoint(with: types) || types.contains(.fileURL) {
+        let text = types.contains(.string) ? pb.string(forType: .string) : nil
+        if Self.shouldSkipPasteboard(types: types, text: text) {
             lastScannedChangeCount = currentCount
             return
         }
-
-        // Respect password managers' concealed/transient pasteboard convention
-        if types.contains(Self.concealedPasteboardType) || types.contains(Self.transientPasteboardType) {
-            lastScannedChangeCount = currentCount
-            return
-        }
-
-        guard let text = pb.string(forType: .string), !text.isEmpty else {
+        guard let text = text, !text.isEmpty else {
             lastScannedChangeCount = currentCount
             return
         }
@@ -347,7 +349,9 @@ final class ClipboardMonitor {
             }
 
             DispatchQueue.main.async {
-                self.scanInFlightChangeCount = nil
+                if self.scanInFlightChangeCount == currentCount {
+                    self.scanInFlightChangeCount = nil
+                }
                 guard !self.isPaused, !self.isPromptActive, self.isCurrentAppMonitored() else { return }
                 guard NSPasteboard.general.changeCount == currentCount else { return }
                 self.lastScannedChangeCount = currentCount
@@ -386,6 +390,23 @@ final class ClipboardMonitor {
                 }
             }
         }
+    }
+
+    /// Returns true if the pasteboard item should be skipped (no text, Finder file copy,
+    /// password-manager concealed/transient item, or pure image without rich text).
+    /// Rich-text selections containing both `.string` and `.html`/`.rtf`/`.rtfd` alongside
+    /// embedded image representations are NOT skipped.
+    static func shouldSkipPasteboard(types: [NSPasteboard.PasteboardType], text: String?) -> Bool {
+        guard types.contains(.string) else { return true }
+        if types.contains(.fileURL) { return true }
+        if types.contains(Self.concealedPasteboardType) || types.contains(Self.transientPasteboardType) {
+            return true
+        }
+        if !Self.imagePasteboardTypes.isDisjoint(with: types) && Self.richTextPasteboardTypes.isDisjoint(with: types) {
+            return true
+        }
+        guard let text = text, !text.isEmpty else { return true }
+        return false
     }
 
     private func pruneExpiredAllowedHashes() {

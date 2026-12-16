@@ -58,10 +58,17 @@ enum SelfTestRunner {
                 forbiddenSubstrings: ["11010519491231002X"]
             ),
             Case(
-                name: "非法校验位假身份证号不误报",
-                input: "伪造编号 110101199001011234 不应触发脱敏",
+                name: "JSON 凭证、带前缀环境变量与 Bearer Token 覆盖",
+                input: "{\"password\": \"MySuperSecret123\", \"api_key\": \"live_9876543210abcdef\"} DB_PASSWORD=SuperSecret99 CLIENT_SECRET=my_oauth_secret_9988 Authorization: Bearer tok_live_abcdefghijklmnop1234",
+                expectSensitive: true,
+                expectedSubstrings: ["[SECRET_KV_1]", "[BEARER_TOKEN_1]"],
+                forbiddenSubstrings: ["MySuperSecret123", "live_9876543210abcdef", "SuperSecret99", "my_oauth_secret_9988", "tok_live_abcdefghijklmnop1234"]
+            ),
+            Case(
+                name: "非法校验位与非法公历日期假身份证号不误报",
+                input: "伪造编号 110101199001011234 与 2月31日假号 110105199002310023 不应触发脱敏",
                 expectSensitive: false,
-                expectedSubstrings: ["110101199001011234"],
+                expectedSubstrings: ["110101199001011234", "110105199002310023"],
                 forbiddenSubstrings: ["********"]
             ),
             Case(
@@ -174,7 +181,21 @@ enum SelfTestRunner {
             fputs("[FAIL] 弹窗期间外部变更剪贴板（如截图）不覆盖保护测试\n", stderr)
         }
 
-        let total = cases.count + 5
+        // Test pasteboard skip logic (pure image/file skipped, rich text with embedded image NOT skipped)
+        let pasteboardSkipPassed =
+            ClipboardMonitor.shouldSkipPasteboard(types: [.png, .tiff], text: nil)
+            && ClipboardMonitor.shouldSkipPasteboard(types: [.string, .fileURL], text: "/tmp/a.txt")
+            && ClipboardMonitor.shouldSkipPasteboard(types: [.string, .png], text: "image.png")
+            && !ClipboardMonitor.shouldSkipPasteboard(types: [.string, .html, .tiff], text: "API Key: sk-proj-abcdefghijklmnopqrstuvwxyz123456")
+            && !ClipboardMonitor.shouldSkipPasteboard(types: [.string], text: "13812345678")
+        if pasteboardSkipPassed {
+            passed += 1
+            print("[PASS] 粘贴板类型智能过滤（跳过纯图片/文件，保留富文本含图拷贝）")
+        } else {
+            fputs("[FAIL] 粘贴板类型智能过滤\n", stderr)
+        }
+
+        let total = cases.count + 6
         print("Self-test summary: \(passed)/\(total) passed.")
         return passed == total ? 0 : 1
     }
@@ -254,6 +275,7 @@ enum SelfTestRunner {
         vm.setLanguage(.en)
         guard vm.language == .en, L10n.isEnglish, MainTab.general.title == "General" else { return false }
         guard L10n.category("密钥凭证") == "Credentials" else { return false }
+        configStore.flushPendingSaves()
         let reloadedStore = ConfigStore(directory: tempDir.appendingPathComponent("config", isDirectory: true))
         guard reloadedStore.config.language == .en else { return false }
 

@@ -36,7 +36,11 @@ final class AuditLogger {
             let home = FileManager.default.homeDirectoryForCurrentUser
             logDir = home.appendingPathComponent("Library/Logs/PrivacyGuard", isDirectory: true)
         }
-        try? FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: logDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
         self.logFileURL = logDir.appendingPathComponent("audit.jsonl")
         self.isoFormatter = ISO8601DateFormatter()
         self.isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -92,7 +96,7 @@ final class AuditLogger {
         let maxBytes = self.maxLogFileBytes
         let keepLines = self.keepLinesOnRotate
 
-        ioQueue.async {
+        ioQueue.async { [weak self] in
             guard let data = try? JSONEncoder().encode(event),
                   var line = String(data: data, encoding: .utf8) else {
                 return
@@ -108,6 +112,7 @@ final class AuditLogger {
                 try? handle.write(contentsOf: lineData)
             } else {
                 try? lineData.write(to: fileURL, options: .atomic)
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
             }
 
             // Rotate/truncate if log file grows beyond 2 MB
@@ -116,8 +121,16 @@ final class AuditLogger {
                size > maxBytes,
                let content = try? String(contentsOf: fileURL, encoding: .utf8) {
                 let lines = content.split(separator: "\n", omittingEmptySubsequences: true)
-                let trimmed = lines.suffix(keepLines).joined(separator: "\n") + "\n"
-                try? trimmed.write(to: fileURL, atomically: true, encoding: .utf8)
+                let kept = lines.suffix(keepLines)
+                let trimmed = kept.joined(separator: "\n") + "\n"
+                if (try? trimmed.write(to: fileURL, atomically: true, encoding: .utf8)) != nil {
+                    try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+                    if let self = self {
+                        self.stateLock.lock()
+                        self.totalCount = kept.count
+                        self.stateLock.unlock()
+                    }
+                }
             }
         }
     }

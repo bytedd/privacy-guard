@@ -64,7 +64,15 @@ struct AppConfig: Codable {
 
 final class ConfigStore {
     let configURL: URL
-    private(set) var config: AppConfig
+    private let lock = NSLock()
+    private let ioQueue = DispatchQueue(label: "org.privacyguard.app.config-io", qos: .utility)
+    private var _config: AppConfig
+
+    var config: AppConfig {
+        lock.lock()
+        defer { lock.unlock() }
+        return _config
+    }
 
     init(directory: URL? = nil) {
         let dir: URL
@@ -74,88 +82,126 @@ final class ConfigStore {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             dir = appSupport.appendingPathComponent("PrivacyGuard", isDirectory: true)
         }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: dir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
         self.configURL = dir.appendingPathComponent("config.json")
-        self.config = AppConfig.defaultConfig()
+        self._config = AppConfig.defaultConfig()
         load()
     }
 
     func load() {
-        guard FileManager.default.fileExists(atPath: configURL.path),
-              let data = try? Data(contentsOf: configURL),
-              let decoded = try? JSONDecoder().decode(AppConfig.self, from: data) else {
-            LocalizationManager.shared.setLanguage(config.language)
+        let loadedLanguage: AppLanguage
+        if FileManager.default.fileExists(atPath: configURL.path),
+           let data = try? Data(contentsOf: configURL),
+           let decoded = try? JSONDecoder().decode(AppConfig.self, from: data) {
+            lock.lock()
+            self._config = decoded
+            lock.unlock()
+            loadedLanguage = decoded.language
+        } else {
+            lock.lock()
+            loadedLanguage = self._config.language
+            lock.unlock()
             save()
-            return
         }
-        self.config = decoded
-        LocalizationManager.shared.setLanguage(decoded.language)
+        LocalizationManager.shared.setLanguage(loadedLanguage)
     }
 
     func save() {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(config) {
-            try? data.write(to: configURL, options: .atomic)
+        let snapshot = config
+        let url = configURL
+        ioQueue.async {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let data = try? encoder.encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            }
         }
     }
 
+    func flushPendingSaves() {
+        ioQueue.sync {}
+    }
+
     func setMode(_ mode: GuardMode) {
-        config.mode = mode
+        lock.lock()
+        _config.mode = mode
+        lock.unlock()
         save()
     }
 
     func setEnabled(_ enabled: Bool) {
-        config.enabled = enabled
+        lock.lock()
+        _config.enabled = enabled
+        lock.unlock()
         save()
     }
 
     func setAutoDiscover(_ enabled: Bool) {
-        config.autoDiscoverAIApps = enabled
+        lock.lock()
+        _config.autoDiscoverAIApps = enabled
+        lock.unlock()
         save()
     }
 
     func setMaxScanSizeKB(_ kb: Int) {
-        config.maxScanSizeKB = max(0, kb)
+        lock.lock()
+        _config.maxScanSizeKB = max(0, kb)
+        lock.unlock()
         save()
     }
 
     func setLanguage(_ language: AppLanguage) {
-        config.language = language
+        lock.lock()
+        _config.language = language
+        lock.unlock()
         LocalizationManager.shared.setLanguage(language)
         save()
     }
 
     func isMonitored(bundleID: String) -> Bool {
-        return config.monitoredApps[bundleID] != nil
+        lock.lock()
+        defer { lock.unlock() }
+        return _config.monitoredApps[bundleID] != nil
     }
 
     func isManuallyDisabled(bundleID: String) -> Bool {
-        return config.disabledApps.contains(bundleID)
+        lock.lock()
+        defer { lock.unlock() }
+        return _config.disabledApps.contains(bundleID)
     }
 
     func setMonitored(bundleID: String, displayName: String, monitored: Bool) {
+        lock.lock()
         if monitored {
-            config.monitoredApps[bundleID] = displayName
-            config.disabledApps.removeAll { $0 == bundleID }
+            _config.monitoredApps[bundleID] = displayName
+            _config.disabledApps.removeAll { $0 == bundleID }
         } else {
-            config.monitoredApps.removeValue(forKey: bundleID)
-            if !config.disabledApps.contains(bundleID) {
-                config.disabledApps.append(bundleID)
+            _config.monitoredApps.removeValue(forKey: bundleID)
+            if !_config.disabledApps.contains(bundleID) {
+                _config.disabledApps.append(bundleID)
             }
         }
+        lock.unlock()
         save()
     }
 
     @discardableResult
     func registerAutoDiscoveredApp(bundleID: String, displayName: String) -> Bool {
-        guard config.autoDiscoverAIApps else { return false }
-        guard !isManuallyDisabled(bundleID: bundleID) else { return false }
-        if config.monitoredApps[bundleID] == nil {
-            config.monitoredApps[bundleID] = displayName
-            save()
-            return true
+        lock.lock()
+        guard _config.autoDiscoverAIApps,
+              !_config.disabledApps.contains(bundleID),
+              _config.monitoredApps[bundleID] == nil else {
+            lock.unlock()
+            return false
         }
-        return false
+        _config.monitoredApps[bundleID] = displayName
+        lock.unlock()
+        save()
+        return true
     }
 }
