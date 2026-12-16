@@ -45,26 +45,31 @@ final class AuditLogger {
         self.isoFormatter = ISO8601DateFormatter()
         self.isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 
-        loadInitialCache()
+        loadInitialCacheAsync()
     }
 
-    private func loadInitialCache() {
-        guard let content = try? String(contentsOf: logFileURL, encoding: .utf8) else {
-            return
-        }
-        let decoder = JSONDecoder()
-        let lines = content.split(separator: "\n", omittingEmptySubsequences: true)
-        var events: [AuditEvent] = []
-        for line in lines.suffix(maxInMemoryEvents).reversed() {
-            if let data = line.data(using: .utf8),
-               let event = try? decoder.decode(AuditEvent.self, from: data) {
-                events.append(event)
+    private func loadInitialCacheAsync() {
+        let fileURL = self.logFileURL
+        let maxInMem = self.maxInMemoryEvents
+        ioQueue.async { [weak self] in
+            guard let self = self,
+                  let content = try? String(contentsOf: fileURL, encoding: .utf8) else {
+                return
             }
+            let decoder = JSONDecoder()
+            let lines = content.split(separator: "\n", omittingEmptySubsequences: true)
+            var events: [AuditEvent] = []
+            for line in lines.suffix(maxInMem).reversed() {
+                if let data = line.data(using: .utf8),
+                   let event = try? decoder.decode(AuditEvent.self, from: data) {
+                    events.append(event)
+                }
+            }
+            self.stateLock.lock()
+            self.cachedEvents = Array((self.cachedEvents + events).prefix(maxInMem))
+            self.totalCount += lines.count
+            self.stateLock.unlock()
         }
-        stateLock.lock()
-        self.cachedEvents = events
-        self.totalCount = lines.count
-        stateLock.unlock()
     }
 
     func record(

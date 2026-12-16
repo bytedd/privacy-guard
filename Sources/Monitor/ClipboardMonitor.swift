@@ -316,11 +316,12 @@ final class ClipboardMonitor {
             return
         }
 
-        pruneExpiredAllowedHashes()
-        let textHash = sha256Hex(text)
-        if allowedOnceHashes[textHash] != nil {
-            lastScannedChangeCount = currentCount
-            return
+        let activeAllowedHashes: Set<String>
+        if allowedOnceHashes.isEmpty {
+            activeAllowedHashes = []
+        } else {
+            pruneExpiredAllowedHashes()
+            activeAllowedHashes = Set(allowedOnceHashes.keys)
         }
 
         let maxBytes = configStore.config.maxScanSizeKB * 1024
@@ -330,6 +331,21 @@ final class ClipboardMonitor {
 
         scanQueue.async { [weak self] in
             guard let self = self else { return }
+            if !activeAllowedHashes.isEmpty {
+                let textHash = self.sha256Hex(text)
+                if activeAllowedHashes.contains(textHash) {
+                    DispatchQueue.main.async {
+                        if self.scanInFlightChangeCount == currentCount {
+                            self.scanInFlightChangeCount = nil
+                        }
+                        if NSPasteboard.general.changeCount == currentCount {
+                            self.lastScannedChangeCount = currentCount
+                        }
+                    }
+                    return
+                }
+            }
+
             let (scanPrefix, untouchedSuffix) = Self.splitPrefixByUTF8Bytes(text, maxBytes: maxBytes)
             let prefixResult = self.scanner.scan(scanPrefix)
             let scanResult: ScanResult

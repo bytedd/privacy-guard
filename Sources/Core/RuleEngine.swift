@@ -124,7 +124,7 @@ final class RuleEngine {
                 id: "generic_secret_kv",
                 name: "敏感配置键值对",
                 category: "密钥凭证",
-                pattern: #"(?i)(?<![A-Za-z0-9_])["']?(?:[A-Za-z0-9_-]*?(?:password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key))["']?\s*[:=]\s*["']?[^\s"',;}{]{6,}["']?"#,
+                pattern: #"(?i)(?<![A-Za-z0-9_])["']?(?:[A-Za-z0-9_-]{0,48}(?:password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key))["']?\s*[:=]\s*["']?[^\s"',;}{]{6,}["']?"#,
                 placeholder: "SECRET_KV",
                 style: .placeholder,
                 priority: 80

@@ -103,6 +103,8 @@ final class MainViewModel: ObservableObject {
     @Published var sandboxInput: String = MainViewModel.defaultSandboxSample
     @Published var sandboxAttributedOutput: AttributedString = AttributedString("")
     @Published var sandboxSummaries: [ScanFindingSummary] = []
+    private let sandboxScanQueue = DispatchQueue(label: "org.privacyguard.app.sandbox-scan", qos: .userInitiated)
+    private var sandboxDebounceWorkItem: DispatchWorkItem?
 
     // Lists
     @Published var appSearchQuery: String = ""
@@ -308,9 +310,33 @@ final class MainViewModel: ObservableObject {
     }
 
     func runSandboxScan() {
+        sandboxDebounceWorkItem?.cancel()
         let result = scanner.scan(sandboxInput, checkHotReload: false)
         sandboxSummaries = result.summaries
+        sandboxAttributedOutput = Self.buildSandboxAttributedOutput(from: result)
+    }
 
+    func scheduleSandboxScan() {
+        sandboxDebounceWorkItem?.cancel()
+        let inputSnapshot = sandboxInput
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.sandboxScanQueue.async { [weak self] in
+                guard let self = self else { return }
+                let result = self.scanner.scan(inputSnapshot, checkHotReload: false)
+                let attr = Self.buildSandboxAttributedOutput(from: result)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.sandboxInput == inputSnapshot else { return }
+                    self.sandboxSummaries = result.summaries
+                    self.sandboxAttributedOutput = attr
+                }
+            }
+        }
+        sandboxDebounceWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
+    private static func buildSandboxAttributedOutput(from result: ScanResult) -> AttributedString {
         var attr = AttributedString(result.redactedText)
         attr.font = .system(.body, design: .monospaced)
         attr.foregroundColor = Color(NSColor.labelColor)
@@ -328,7 +354,7 @@ final class MainViewModel: ObservableObject {
             attr[attrRange].backgroundColor = Color(NSColor.systemGreen.withAlphaComponent(0.15))
             attr[attrRange].font = .system(.body, design: .monospaced).weight(.semibold)
         }
-        sandboxAttributedOutput = attr
+        return attr
     }
 
     func resetSandboxSample() {
@@ -1070,7 +1096,7 @@ private struct SandboxDetailView: View {
                         get: { vm.sandboxInput },
                         set: { newVal in
                             vm.sandboxInput = newVal
-                            vm.runSandboxScan()
+                            vm.scheduleSandboxScan()
                         }
                     ))
                     .font(.system(.body, design: .monospaced))

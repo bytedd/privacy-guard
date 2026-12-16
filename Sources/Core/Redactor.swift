@@ -20,16 +20,53 @@ final class Redactor {
             )
         }
 
+        let activeRules = compiledRules.filter { Self.canRulePotentiallyMatch(ruleID: $0.rule.id, in: nsText) }
+        guard !activeRules.isEmpty else {
+            return ScanResult(
+                hasSensitiveData: false,
+                originalLength: text.count,
+                redactedText: text,
+                matches: [],
+                summaries: []
+            )
+        }
+
         var rawHits: [RawHit] = []
-        for compiled in compiledRules {
-            let matches = compiled.regex.matches(in: text, options: [], range: fullRange)
-            for match in matches {
-                guard match.range.length > 0 else { continue }
-                let snippet = nsText.substring(with: match.range)
-                if shouldIgnoreFalsePositive(ruleID: compiled.rule.id, matchedText: snippet) {
-                    continue
+        if nsText.length >= 131_072 && activeRules.count > 1 {
+            // Parallel per-rule regex execution on large payloads (>= 128 KB).
+            // Each slot is written exclusively by its own index; deterministic merging follows below.
+            var perRuleHits = [[RawHit]](repeating: [], count: activeRules.count)
+            perRuleHits.withUnsafeMutableBufferPointer { buffer in
+                DispatchQueue.concurrentPerform(iterations: activeRules.count) { idx in
+                    let compiled = activeRules[idx]
+                    let matches = compiled.regex.matches(in: text, options: [], range: fullRange)
+                    var localHits: [RawHit] = []
+                    localHits.reserveCapacity(matches.count)
+                    for match in matches {
+                        guard match.range.length > 0 else { continue }
+                        let snippet = nsText.substring(with: match.range)
+                        if shouldIgnoreFalsePositive(ruleID: compiled.rule.id, matchedText: snippet) {
+                            continue
+                        }
+                        localHits.append(RawHit(rule: compiled.rule, range: match.range, matchedText: snippet))
+                    }
+                    buffer[idx] = localHits
                 }
-                rawHits.append(RawHit(rule: compiled.rule, range: match.range, matchedText: snippet))
+            }
+            for hits in perRuleHits {
+                rawHits.append(contentsOf: hits)
+            }
+        } else {
+            for compiled in activeRules {
+                let matches = compiled.regex.matches(in: text, options: [], range: fullRange)
+                for match in matches {
+                    guard match.range.length > 0 else { continue }
+                    let snippet = nsText.substring(with: match.range)
+                    if shouldIgnoreFalsePositive(ruleID: compiled.rule.id, matchedText: snippet) {
+                        continue
+                    }
+                    rawHits.append(RawHit(rule: compiled.rule, range: match.range, matchedText: snippet))
+                }
             }
         }
 
@@ -209,6 +246,48 @@ final class Redactor {
             return "\(prefix)***\(suffix)"
         }
         return "[REDACTED]"
+    }
+
+    /// 100% lossless fast-path pre-check using necessary literal substrings of each built-in rule.
+    /// Custom/external rule IDs always return `true`.
+    private static func canRulePotentiallyMatch(ruleID: String, in text: NSString) -> Bool {
+        func contains(_ needle: String, caseInsensitive: Bool = false) -> Bool {
+            let opts: NSString.CompareOptions = caseInsensitive ? [.caseInsensitive] : []
+            return text.range(of: needle, options: opts).location != NSNotFound
+        }
+
+        switch ruleID {
+        case "private_key_block":
+            return contains("-----BEGIN ") && contains("-----END ")
+        case "db_connection_uri":
+            return contains("://") && contains("@")
+        case "anthropic_api_key":
+            return contains("sk-ant-")
+        case "openai_api_key":
+            return contains("sk-")
+        case "github_token":
+            return contains("ghp_") || contains("gho_") || contains("ghu_") || contains("ghs_") || contains("ghr_") || contains("github_pat_")
+        case "aws_access_key":
+            return contains("AKIA") || contains("ASIA")
+        case "jwt_token":
+            return contains("eyJ")
+        case "bearer_token":
+            return contains("bearer", caseInsensitive: true)
+        case "generic_secret_kv":
+            guard contains("=") || contains(":") else { return false }
+            return contains("password", caseInsensitive: true)
+                || contains("passwd", caseInsensitive: true)
+                || contains("pwd", caseInsensitive: true)
+                || contains("secret", caseInsensitive: true)
+                || contains("key", caseInsensitive: true)
+                || contains("token", caseInsensitive: true)
+        case "email_address":
+            return contains("@") && contains(".")
+        case "ipv4_address":
+            return contains(".")
+        default:
+            return true
+        }
     }
 
     private func shouldIgnoreFalsePositive(ruleID: String, matchedText: String) -> Bool {
