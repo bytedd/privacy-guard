@@ -87,18 +87,15 @@ struct MenuBarPopoverView: View {
                 .labelsHidden()
             }
 
-            // 2. Interception Mode Segmented Switcher
-            Picker(l10n.t("拦截方式", "Interception Mode"), selection: Binding(
-                get: { vm.mode },
-                set: { vm.onSelectMode?($0) }
-            )) {
-                Text(l10n.t("弹窗确认", "Popup Confirm")).tag(GuardMode.popupConfirm)
-                Text(l10n.t("静默脱敏", "Silent Redact")).tag(GuardMode.silentRedact)
+            // 2. Interception Mode Segmented Switcher (always-blue active pill)
+            PopoverModeSegmentedControl(
+                selection: vm.mode,
+                isEnabled: vm.isGuardActive,
+                popupTitle: l10n.t("弹窗确认", "Popup Confirm"),
+                silentTitle: l10n.t("静默脱敏", "Silent Redact")
+            ) { newMode in
+                vm.onSelectMode?(newMode)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(maxWidth: .infinity)
-            .disabled(!vm.isGuardActive)
 
             // 3. Compact Status Strip
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -205,6 +202,50 @@ struct MenuBarPopoverView: View {
         .padding(Space.lg)
         .frame(width: 296)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct PopoverModeSegmentedControl: View {
+    let selection: GuardMode
+    let isEnabled: Bool
+    let popupTitle: String
+    let silentTitle: String
+    let onSelect: (GuardMode) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segmentButton(title: popupTitle, mode: .popupConfirm)
+            segmentButton(title: silentTitle, mode: .silentRedact)
+        }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                .fill(Color.primary.opacity(0.08))
+        )
+        .opacity(isEnabled ? 1.0 : 0.5)
+        .disabled(!isEnabled)
+    }
+
+    private func segmentButton(title: String, mode: GuardMode) -> some View {
+        let isSelected = (selection == mode)
+        return Button {
+            guard selection != mode else { return }
+            withAnimation(.easeInOut(duration: 0.15)) {
+                onSelect(mode)
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
+                        .fill(isSelected ? Color(nsColor: .systemBlue) : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

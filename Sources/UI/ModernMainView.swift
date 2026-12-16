@@ -542,35 +542,37 @@ struct ModernMainView: View {
         }
     }
 
-    @ToolbarContentBuilder
+    // Keep the tab switch inside a single ToolbarItemGroup's @ViewBuilder:
+    // switching between opaque `some ToolbarContent` branches in @ToolbarContentBuilder
+    // causes exponential type-checker blowup ("unable to type-check in reasonable time").
     private var detailToolbar: some ToolbarContent {
-        switch vm.activeTab {
-        case .general:
-            generalToolbar
-        case .apps:
-            appsToolbar
-        case .rules:
-            rulesToolbar
-        case .logs:
-            logsToolbar
-        case .sandbox:
-            sandboxToolbar
+        ToolbarItemGroup(placement: .primaryAction) {
+            switch vm.activeTab {
+            case .general:
+                generalToolbar
+            case .apps:
+                appsToolbar
+            case .rules:
+                rulesToolbar
+            case .logs:
+                logsToolbar
+            case .sandbox:
+                sandboxToolbar
+            }
         }
     }
 
-    @ToolbarContentBuilder
-    private var generalToolbar: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            if vm.isEnabled {
-                Button {
-                    vm.togglePause5Minutes()
-                } label: {
-                    generalPauseLabel
-                }
-                .help(vm.remainingPauseSeconds > 0
-                    ? l10n.t("立即恢复剪贴板防护", "Resume clipboard protection immediately")
-                    : l10n.t("临时暂停剪贴板防护 5 分钟", "Pause clipboard protection for 5 minutes"))
+    @ViewBuilder
+    private var generalToolbar: some View {
+        if vm.isEnabled {
+            Button {
+                vm.togglePause5Minutes()
+            } label: {
+                generalPauseLabel
             }
+            .help(vm.remainingPauseSeconds > 0
+                ? l10n.t("立即恢复剪贴板防护", "Resume clipboard protection immediately")
+                : l10n.t("临时暂停剪贴板防护 5 分钟", "Pause clipboard protection for 5 minutes"))
         }
     }
 
@@ -583,75 +585,67 @@ struct ModernMainView: View {
         .labelStyle(.titleAndIcon)
     }
 
-    @ToolbarContentBuilder
-    private var appsToolbar: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                vm.scanAndRefreshApps()
-            } label: {
-                Label(l10n.t("扫描并刷新", "Scan & Refresh"), systemImage: "arrow.clockwise")
-            }
-            .help(l10n.t("扫描本机已安装的 AI 客户端并刷新运行中应用列表", "Scan installed AI apps and refresh running apps"))
+    @ViewBuilder
+    private var appsToolbar: some View {
+        Button {
+            vm.scanAndRefreshApps()
+        } label: {
+            Label(l10n.t("扫描并刷新", "Scan & Refresh"), systemImage: "arrow.clockwise")
         }
+        .help(l10n.t("扫描本机已安装的 AI 客户端并刷新运行中应用列表", "Scan installed AI apps and refresh running apps"))
     }
 
-    @ToolbarContentBuilder
-    private var rulesToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                vm.reloadRules()
-            } label: {
-                Label(l10n.t("重新加载", "Reload"), systemImage: "arrow.clockwise")
-            }
-            .help(l10n.t("重新加载内置与外部脱敏规则", "Reload built-in and custom redaction rules"))
-
-            Button {
-                vm.isCustomRulesSheetPresented = true
-            } label: {
-                Label(l10n.t("自定义规则", "Custom Rules"), systemImage: "doc.badge.plus")
-            }
-            .help(l10n.t("打开自定义规则管理面板（含示例模板与增删改）", "Open Custom Rules Studio (templates, CRUD & live regex tester)"))
+    @ViewBuilder
+    private var rulesToolbar: some View {
+        Button {
+            vm.reloadRules()
+        } label: {
+            Label(l10n.t("重新加载", "Reload"), systemImage: "arrow.clockwise")
         }
+        .help(l10n.t("重新加载内置与外部脱敏规则", "Reload built-in and custom redaction rules"))
+
+        Button {
+            vm.isCustomRulesSheetPresented = true
+        } label: {
+            Label(l10n.t("自定义规则", "Custom Rules"), systemImage: "doc.badge.plus")
+        }
+        .help(l10n.t("打开自定义规则管理面板（含示例模板与增删改）", "Open Custom Rules Studio (templates, CRUD & live regex tester)"))
     }
 
-    @ToolbarContentBuilder
-    private var logsToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                vm.refreshLogs()
-            } label: {
-                Label(l10n.t("刷新日志", "Refresh Logs"), systemImage: "arrow.clockwise")
-            }
-            .help(l10n.t("刷新最新审计记录", "Refresh latest audit events"))
-
-            Button {
-                vm.openLogsFolder()
-            } label: {
-                Label(l10n.t("在访达中显示", "Show in Finder"), systemImage: "folder")
-            }
-            .help(l10n.t("打开本地审计日志目录", "Open local audit logs folder"))
+    @ViewBuilder
+    private var logsToolbar: some View {
+        Button {
+            vm.refreshLogs()
+        } label: {
+            Label(l10n.t("刷新日志", "Refresh Logs"), systemImage: "arrow.clockwise")
         }
+        .help(l10n.t("刷新最新审计记录", "Refresh latest audit events"))
+
+        Button {
+            vm.openLogsFolder()
+        } label: {
+            Label(l10n.t("在访达中显示", "Show in Finder"), systemImage: "folder")
+        }
+        .help(l10n.t("打开本地审计日志目录", "Open local audit logs folder"))
     }
 
-    @ToolbarContentBuilder
-    private var sandboxToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                vm.resetSandboxSample()
-            } label: {
-                Label(l10n.t("重置示例", "Reset Sample"), systemImage: "arrow.uturn.backward")
-                    .labelStyle(.titleAndIcon)
-            }
-            .help(l10n.t("恢复默认脱敏测试文本", "Restore default redaction sample text"))
-
-            Button {
-                vm.onTriggerTestPopup?()
-            } label: {
-                Label(l10n.t("测试拦截弹窗", "Test Popup"), systemImage: "play.fill")
-                    .labelStyle(.titleAndIcon)
-            }
-            .help(l10n.t("使用模拟数据预览拦截确认弹窗", "Preview the interception confirmation dialog with sample data"))
+    @ViewBuilder
+    private var sandboxToolbar: some View {
+        Button {
+            vm.resetSandboxSample()
+        } label: {
+            Label(l10n.t("重置示例", "Reset Sample"), systemImage: "arrow.uturn.backward")
+                .labelStyle(.titleAndIcon)
         }
+        .help(l10n.t("恢复默认脱敏测试文本", "Restore default redaction sample text"))
+
+        Button {
+            vm.onTriggerTestPopup?()
+        } label: {
+            Label(l10n.t("测试拦截弹窗", "Test Popup"), systemImage: "play.fill")
+                .labelStyle(.titleAndIcon)
+        }
+        .help(l10n.t("使用模拟数据预览拦截确认弹窗", "Preview the interception confirmation dialog with sample data"))
     }
 
     private func badgeCount(for tab: MainTab) -> Int {

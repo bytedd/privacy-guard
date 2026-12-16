@@ -162,7 +162,19 @@ enum SelfTestRunner {
             fputs("[FAIL] 主界面状态机、双语切换、自定义规则与零明文审计日志测试\n", stderr)
         }
 
-        let total = cases.count + 4
+        // Test prompt clipboard ownership guard (do not overwrite newer clipboard items like screenshots)
+        let promptGuardPassed =
+            ClipboardMonitor.shouldMutateClipboardForPromptAction(expectedChangeCount: 101, currentChangeCount: 101)
+            && !ClipboardMonitor.shouldMutateClipboardForPromptAction(expectedChangeCount: 101, currentChangeCount: 102)
+            && !ClipboardMonitor.shouldMutateClipboardForPromptAction(expectedChangeCount: nil, currentChangeCount: 101)
+        if promptGuardPassed {
+            passed += 1
+            print("[PASS] 弹窗期间外部变更剪贴板（如截图）不覆盖保护测试")
+        } else {
+            fputs("[FAIL] 弹窗期间外部变更剪贴板（如截图）不覆盖保护测试\n", stderr)
+        }
+
+        let total = cases.count + 5
         print("Self-test summary: \(passed)/\(total) passed.")
         return passed == total ? 0 : 1
     }

@@ -71,6 +71,7 @@ if ! osascript <<EOF
 tell application "Finder"
     tell disk "$VOL_NAME"
         open
+        delay 1
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
@@ -80,20 +81,34 @@ tell application "Finder"
         set icon size of viewOptions to 104
         set text size of viewOptions to 13
         set background picture of viewOptions to file ".background:background.png"
+        delay 0.5
         set position of item "$APP_NAME.app" of container window to {175, 208}
         set position of item "Applications" of container window to {465, 208}
         close
         open
         update without registering applications
-        delay 2
+        delay 3
         close
     end tell
 end tell
 EOF
 then
-    echo "⚠️  Note: Finder AppleScript could not run in this environment (e.g. headless/sandboxed). Run ./Scripts/package_dmg.sh in a normal macOS Terminal to bake the custom Finder layout." >&2
+    echo "⚠️  Note: Finder AppleScript failed (check System Settings -> Privacy & Security -> Automation -> allow Terminal to control Finder). Without it, Finder falls back to alphabetical order (Applications on left, PrivacyGuard on right)." >&2
 fi
 
+# Wait for Finder to flush .DS_Store (icon coordinates) to the mounted volume before detaching
+for _ in $(seq 1 15); do
+    if [[ -s "$MOUNT_DIR/.DS_Store" ]]; then
+        break
+    fi
+    sleep 1
+done
+if [[ -s "$MOUNT_DIR/.DS_Store" ]]; then
+    echo "==> Verified .DS_Store written ($(wc -c < "$MOUNT_DIR/.DS_Store" | tr -d ' ') bytes)."
+else
+    echo "⚠️  Warning: .DS_Store was not flushed before detach; Finder may fall back to alphabetical order." >&2
+fi
+sleep 2
 sync
 echo "==> Detaching temporary DMG..."
 hdiutil detach "$DEVICE"
