@@ -6,11 +6,12 @@ struct AppConfig: Codable {
     var autoDiscoverAIApps: Bool
     var maxScanSizeKB: Int                // 0 = unlimited; default 2048 (2 MB)
     var language: AppLanguage             // UI language ("zh-Hans" | "en")
+    var showMainWindowOnLoginLaunch: Bool // true = show main window on login launch (default); false = silent menu bar only
     var monitoredApps: [String: String]   // bundleID -> displayName
     var disabledApps: [String]            // user explicitly unchecked bundleIDs
 
     enum CodingKeys: String, CodingKey {
-        case mode, enabled, autoDiscoverAIApps, maxScanSizeKB, language, monitoredApps, disabledApps
+        case mode, enabled, autoDiscoverAIApps, maxScanSizeKB, language, showMainWindowOnLoginLaunch, monitoredApps, disabledApps
     }
 
     init(
@@ -19,6 +20,7 @@ struct AppConfig: Codable {
         autoDiscoverAIApps: Bool,
         maxScanSizeKB: Int = 2048,
         language: AppLanguage = AppLanguage.systemDefault,
+        showMainWindowOnLoginLaunch: Bool = true,
         monitoredApps: [String: String],
         disabledApps: [String]
     ) {
@@ -27,6 +29,7 @@ struct AppConfig: Codable {
         self.autoDiscoverAIApps = autoDiscoverAIApps
         self.maxScanSizeKB = maxScanSizeKB
         self.language = language
+        self.showMainWindowOnLoginLaunch = showMainWindowOnLoginLaunch
         self.monitoredApps = monitoredApps
         self.disabledApps = disabledApps
     }
@@ -39,6 +42,7 @@ struct AppConfig: Codable {
         self.autoDiscoverAIApps = try c.decodeIfPresent(Bool.self, forKey: .autoDiscoverAIApps) ?? def.autoDiscoverAIApps
         self.maxScanSizeKB = try c.decodeIfPresent(Int.self, forKey: .maxScanSizeKB) ?? def.maxScanSizeKB
         self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? def.language
+        self.showMainWindowOnLoginLaunch = try c.decodeIfPresent(Bool.self, forKey: .showMainWindowOnLoginLaunch) ?? def.showMainWindowOnLoginLaunch
         self.monitoredApps = try c.decodeIfPresent([String: String].self, forKey: .monitoredApps) ?? def.monitoredApps
         self.disabledApps = try c.decodeIfPresent([String].self, forKey: .disabledApps) ?? def.disabledApps
     }
@@ -50,6 +54,7 @@ struct AppConfig: Codable {
             autoDiscoverAIApps: true,
             maxScanSizeKB: 2048,
             language: AppLanguage.systemDefault,
+            showMainWindowOnLoginLaunch: true,
             monitoredApps: [
                 "com.openai.codex": "Codex",
                 "com.openai.chat": "ChatGPT",
@@ -160,6 +165,13 @@ final class ConfigStore {
         _config.language = language
         lock.unlock()
         LocalizationManager.shared.setLanguage(language)
+        save()
+    }
+
+    func setShowMainWindowOnLoginLaunch(_ show: Bool) {
+        lock.lock()
+        _config.showMainWindowOnLoginLaunch = show
+        lock.unlock()
         save()
     }
 

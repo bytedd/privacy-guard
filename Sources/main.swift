@@ -257,11 +257,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         monitor.start()
-        if launchInBackground {
+        let shouldStartSilently = Self.shouldStartInBackground(
+            launchInBackgroundArg: launchInBackground,
+            launchedAsLoginItem: Self.isLaunchedAsLoginItem(),
+            showMainWindowOnLoginLaunch: configStore.config.showMainWindowOnLoginLaunch
+        )
+        if shouldStartSilently {
             NSApp.setActivationPolicy(.accessory)
         } else {
             mainCtrl.showAndActivate()
         }
+    }
+
+    static func shouldStartInBackground(
+        launchInBackgroundArg: Bool,
+        launchedAsLoginItem: Bool,
+        showMainWindowOnLoginLaunch: Bool
+    ) -> Bool {
+        if launchInBackgroundArg { return true }
+        if launchedAsLoginItem && !showMainWindowOnLoginLaunch { return true }
+        return false
+    }
+
+    private static func isLaunchedAsLoginItem() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventID == kAEOpenApplication,
+              let propData = event.paramDescriptor(forKeyword: keyAEPropData) else {
+            return false
+        }
+        return propData.enumCodeValue == keyAELaunchedAsLogInItem
     }
 
     // MARK: - Menu Shortcut Actions
@@ -348,7 +372,9 @@ guard instanceLock.acquire() else {
 
 let launchInBackground = args.contains("--background")
 let app = NSApplication.shared
-app.setActivationPolicy(launchInBackground ? .accessory : .regular)
+// Start as accessory so silent login launches never flash a Dock icon;
+// MainWindowController.showAndActivate() promotes back to .regular when showing the window.
+app.setActivationPolicy(.accessory)
 let delegate = AppDelegate(launchInBackground: launchInBackground)
 app.delegate = delegate
 app.run()

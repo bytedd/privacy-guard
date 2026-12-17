@@ -236,6 +236,7 @@ enum SelfTestRunner {
         }
         return decoded.mode == .silentRedact
             && decoded.maxScanSizeKB == 2048
+            && decoded.showMainWindowOnLoginLaunch == true
             && decoded.monitoredApps["com.openai.chat"] == "ChatGPT"
             && decoded.disabledApps == ["com.openai.codex"]
     }
@@ -290,11 +291,25 @@ enum SelfTestRunner {
         vm.togglePause5Minutes()
         guard vm.remainingPauseSeconds == 0, vm.isGuardActive else { return false }
 
-        // 4. Mode & max scan size switching
+        // 4. Mode, max scan size & login launch window behavior switching + disk persistence
         vm.setMode(.silentRedact)
         guard vm.mode == .silentRedact else { return false }
         vm.setMaxScanSizeKB(5120)
         guard vm.maxScanSizeKB == 5120 else { return false }
+        guard vm.showMainWindowOnLoginLaunch == true else { return false }
+        vm.setShowMainWindowOnLoginLaunch(false)
+        guard vm.showMainWindowOnLoginLaunch == false else { return false }
+        configStore.flushPendingSaves()
+        let reloadedLoginPrefOff = ConfigStore(directory: tempDir.appendingPathComponent("config", isDirectory: true))
+        guard reloadedLoginPrefOff.config.showMainWindowOnLoginLaunch == false else { return false }
+        vm.setShowMainWindowOnLoginLaunch(true)
+        configStore.flushPendingSaves()
+        let reloadedLoginPrefOn = ConfigStore(directory: tempDir.appendingPathComponent("config", isDirectory: true))
+        guard reloadedLoginPrefOn.config.showMainWindowOnLoginLaunch == true else { return false }
+        guard AppDelegate.shouldStartInBackground(launchInBackgroundArg: false, launchedAsLoginItem: true, showMainWindowOnLoginLaunch: false) else { return false }
+        guard !AppDelegate.shouldStartInBackground(launchInBackgroundArg: false, launchedAsLoginItem: true, showMainWindowOnLoginLaunch: true) else { return false }
+        guard !AppDelegate.shouldStartInBackground(launchInBackgroundArg: false, launchedAsLoginItem: false, showMainWindowOnLoginLaunch: false) else { return false }
+        guard AppDelegate.shouldStartInBackground(launchInBackgroundArg: true, launchedAsLoginItem: false, showMainWindowOnLoginLaunch: true) else { return false }
 
         // 5. Rule category filter
         vm.selectedRuleCategory = "密钥凭证"

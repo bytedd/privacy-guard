@@ -58,7 +58,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func showAndActivate() {
-        NSApp.setActivationPolicy(.regular)
+        let wasAccessory = (NSApp.activationPolicy() != .regular)
+        if wasAccessory {
+            NSApp.setActivationPolicy(.regular)
+        }
         if let icon = IconLoader.appIcon() {
             NSApp.applicationIconImage = icon
         }
@@ -66,6 +69,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        if wasAccessory {
+            // Promoting from .accessory to .regular is asynchronous in WindowServer;
+            // re-assert key/front on the next runloop turn so the window reliably takes focus.
+            DispatchQueue.main.async { [weak self] in
+                self?.window?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

@@ -82,6 +82,7 @@ final class MainViewModel: ObservableObject {
     @Published var mode: GuardMode = .popupConfirm
     @Published var maxScanSizeKB: Int = 2048
     @Published var launchAtLogin: Bool = false
+    @Published var showMainWindowOnLoginLaunch: Bool = true
     @Published var autoDiscoverAIApps: Bool = true
     @Published var language: AppLanguage = LocalizationManager.shared.language
 
@@ -221,6 +222,7 @@ final class MainViewModel: ObservableObject {
         maxScanSizeKB = configStore.config.maxScanSizeKB
         autoDiscoverAIApps = configStore.config.autoDiscoverAIApps
         language = configStore.config.language
+        showMainWindowOnLoginLaunch = configStore.config.showMainWindowOnLoginLaunch
         monitoredAppCount = configStore.config.monitoredApps.count
         activeRuleCount = scanner.ruleEngine.compiledRules.count
         auditEventCount = auditLogger.eventCount
@@ -434,6 +436,12 @@ final class MainViewModel: ObservableObject {
                 alert.runModal()
             }
         }
+    }
+
+    func setShowMainWindowOnLoginLaunch(_ show: Bool) {
+        configStore.setShowMainWindowOnLoginLaunch(show)
+        showMainWindowOnLoginLaunch = show
+        onStateChanged?()
     }
 
     func setAutoDiscover(_ enabled: Bool) {
@@ -749,6 +757,9 @@ private struct GeneralSettingsDetailView: View {
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {
@@ -767,11 +778,20 @@ private struct GeneralSettingsDetailView: View {
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(l10n.t("登录时自动启动", "Launch at Login"))
-                        Text(l10n.t("开机后自动在顶部菜单栏静默守护", "Start silently in the menu bar when you log in"))
+                        Text(l10n.t("开机登录 Mac 后自动启动 PrivacyGuard", "Automatically start PrivacyGuard when you log in"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                Picker(l10n.t("自启后界面行为", "On Login Launch"), selection: Binding(
+                    get: { vm.showMainWindowOnLoginLaunch },
+                    set: { vm.setShowMainWindowOnLoginLaunch($0) }
+                )) {
+                    Text(l10n.t("弹出主界面（默认）", "Open Main Window (Default)")).tag(true)
+                    Text(l10n.t("不弹出主界面（仅菜单栏静默）", "Stay in Menu Bar (Silent)")).tag(false)
+                }
+                .disabled(!vm.launchAtLogin)
             } header: {
                 Text(l10n.t("语言与系统集成", "Language & System"))
             }
@@ -924,6 +944,9 @@ private struct SensitiveRulesDetailView: View {
                 Text(vm.ruleSourceDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {
@@ -1056,6 +1079,9 @@ private struct AuditLogsDetailView: View {
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .formStyle(.grouped)
