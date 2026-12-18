@@ -22,33 +22,14 @@ final class MenuBarPopoverViewModel: ObservableObject {
     var onOpenMainWindow: (() -> Void)?
     var onQuit: (() -> Void)?
 
-    var isGuardActive: Bool {
-        isEnabled && remainingPauseSeconds == 0
+    private var statusPresentation: GuardStatusPresentation {
+        GuardStatusPresentation(isEnabled: isEnabled, remainingPauseSeconds: remainingPauseSeconds)
     }
 
-    var statusText: String {
-        if !isEnabled { return L10n.t("防护已关闭", "Protection Off") }
-        if remainingPauseSeconds > 0 {
-            let m = remainingPauseSeconds / 60
-            let s = remainingPauseSeconds % 60
-            return L10n.isEnglish
-                ? String(format: "Paused · %d:%02d left", m, s)
-                : String(format: "已暂停 · 剩余 %d:%02d", m, s)
-        }
-        return L10n.t("实时防护中", "Real-Time Protection Active")
-    }
-
-    var statusSymbol: String {
-        if !isEnabled { return "shield.slash.fill" }
-        if remainingPauseSeconds > 0 { return "pause.circle.fill" }
-        return "checkmark.shield.fill"
-    }
-
-    var statusColor: Color {
-        if !isEnabled { return .red }
-        if remainingPauseSeconds > 0 { return .orange }
-        return .green
-    }
+    var isGuardActive: Bool { statusPresentation.isGuardActive }
+    var statusText: String { statusPresentation.text(compact: false) }
+    var statusSymbol: String { statusPresentation.symbol }
+    var statusColor: Color { statusPresentation.color }
 }
 
 struct MenuBarPopoverView: View {

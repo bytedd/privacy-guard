@@ -78,9 +78,11 @@ final class AuditLogger {
         appName: String,
         result: ScanResult
     ) {
+        stateLock.lock()
+        let timestamp = isoFormatter.string(from: Date())
         // Strictly metadata only — never log raw clipboard text or matched values.
         let event = AuditEvent(
-            timestamp: isoFormatter.string(from: Date()),
+            timestamp: timestamp,
             action: action,
             appBundleID: appBundleID,
             appName: appName,
@@ -88,8 +90,6 @@ final class AuditLogger {
             matchCount: result.matches.count,
             originalLength: result.originalLength
         )
-
-        stateLock.lock()
         cachedEvents.insert(event, at: 0)
         if cachedEvents.count > maxInMemoryEvents {
             cachedEvents.removeLast(cachedEvents.count - maxInMemoryEvents)

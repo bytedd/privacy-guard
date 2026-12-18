@@ -1,14 +1,25 @@
 import AppKit
 import Foundation
 
-enum MenuBarIconState {
+enum MenuBarIconState: Hashable {
     case active
     case paused
     case alert
 }
 
 enum IconLoader {
+    private static let cacheLock = NSLock()
+    private static var menuBarIconCache: [MenuBarIconState: NSImage] = [:]
+    private static var cachedAppIcon: NSImage?
+
     static func menuBarIcon(for state: MenuBarIconState) -> NSImage? {
+        cacheLock.lock()
+        if let cached = menuBarIconCache[state] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+
         let baseName: String
         let isTemplate: Bool
         let sfFallback: String
@@ -28,29 +39,51 @@ enum IconLoader {
             sfFallback = "exclamationmark.shield.fill"
         }
 
+        let loaded: NSImage?
         if let img = loadBundledImage(named: baseName) {
             img.size = NSSize(width: 18, height: 18)
             img.isTemplate = isTemplate
-            return img
-        }
-
-        if let symbol = NSImage(systemSymbolName: sfFallback, accessibilityDescription: "PrivacyGuard") {
+            loaded = img
+        } else if let symbol = NSImage(systemSymbolName: sfFallback, accessibilityDescription: "PrivacyGuard") {
             let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
             let configured = symbol.withSymbolConfiguration(config) ?? symbol
             configured.isTemplate = isTemplate
-            return configured
+            loaded = configured
+        } else {
+            loaded = nil
         }
-        return nil
+
+        if let loaded = loaded {
+            cacheLock.lock()
+            menuBarIconCache[state] = loaded
+            cacheLock.unlock()
+        }
+        return loaded
     }
 
     static func appIcon() -> NSImage? {
+        cacheLock.lock()
+        if let cached = cachedAppIcon {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+
+        let loaded: NSImage?
         if let bundled = Bundle.main.image(forResource: "AppIcon") {
-            return bundled
+            loaded = bundled
+        } else if let img = loadBundledImage(named: "AppIcon-1024") {
+            loaded = img
+        } else {
+            loaded = NSApp.applicationIconImage
         }
-        if let img = loadBundledImage(named: "AppIcon-1024") {
-            return img
+
+        if let loaded = loaded {
+            cacheLock.lock()
+            cachedAppIcon = loaded
+            cacheLock.unlock()
         }
-        return NSApp.applicationIconImage
+        return loaded
     }
 
     private static func loadBundledImage(named baseName: String) -> NSImage? {

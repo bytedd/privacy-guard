@@ -13,6 +13,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     var onStateChanged: (() -> Void)?
 
+    convenience init(services: AppServices) {
+        self.init(
+            configStore: services.configStore,
+            scanner: services.scanner,
+            appDiscovery: services.appDiscovery,
+            monitor: services.monitor,
+            auditLogger: services.auditLogger
+        )
+    }
+
     init(
         configStore: ConfigStore,
         scanner: ScannerService,

@@ -180,16 +180,7 @@ func buildStandardMainMenu(target: AppDelegate) -> NSMenu {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let configStore = ConfigStore()
-    private let scanner = ScannerService()
-    private let auditLogger = AuditLogger()
-    private lazy var appDiscovery = AppDiscovery(configStore: configStore)
-    private lazy var monitor = ClipboardMonitor(
-        scanner: scanner,
-        configStore: configStore,
-        appDiscovery: appDiscovery,
-        auditLogger: auditLogger
-    )
+    private let services = AppServices()
     private var menuBarController: MenuBarController?
     private var mainWindowController: MainWindowController?
     private var reopenObserver: NSObjectProtocol?
@@ -217,20 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.applicationIconImage = icon
         }
 
-        let menuCtrl = MenuBarController(
-            configStore: configStore,
-            scanner: scanner,
-            appDiscovery: appDiscovery,
-            monitor: monitor,
-            auditLogger: auditLogger
-        )
-        let mainCtrl = MainWindowController(
-            configStore: configStore,
-            scanner: scanner,
-            appDiscovery: appDiscovery,
-            monitor: monitor,
-            auditLogger: auditLogger
-        )
+        let menuCtrl = MenuBarController(services: services)
+        let mainCtrl = MainWindowController(services: services)
 
         menuCtrl.onOpenMainWindow = { [weak mainCtrl] in
             mainCtrl?.showAndActivate()
@@ -256,11 +235,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mainCtrl?.showAndActivate()
         }
 
-        monitor.start()
+        services.monitor.start()
         let shouldStartSilently = Self.shouldStartInBackground(
             launchInBackgroundArg: launchInBackground,
             launchedAsLoginItem: Self.isLaunchedAsLoginItem(),
-            showMainWindowOnLoginLaunch: configStore.config.showMainWindowOnLoginLaunch
+            showMainWindowOnLoginLaunch: services.configStore.config.showMainWindowOnLoginLaunch
         )
         if shouldStartSilently {
             NSApp.setActivationPolicy(.accessory)
@@ -342,8 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let observer = languageObserver {
             NotificationCenter.default.removeObserver(observer)
         }
-        monitor.stop()
-        configStore.flushPendingSaves()
+        services.shutdown()
     }
 }
 

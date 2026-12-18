@@ -195,7 +195,31 @@ enum SelfTestRunner {
             fputs("[FAIL] 粘贴板类型智能过滤\n", stderr)
         }
 
-        let total = cases.count + 6
+        // Test sweep-line overlap arbitration (priority > length > location across chained clusters)
+        if runOverlapArbitrationTest() {
+            passed += 1
+            print("[PASS] 扫描线多规则重叠仲裁（优先级/最长匹配/确定性顺序）")
+        } else {
+            fputs("[FAIL] 扫描线多规则重叠仲裁\n", stderr)
+        }
+
+        // Test >= 128 KB parallel scan accuracy, UTF-16 alignment, and 2 MB in-process SLA
+        if runLargePayloadParallelAndSLATest(scanner: scanner) {
+            passed += 1
+            print("[PASS] 大文本并行扫描准确性、UTF-16 坐标与 2 MB 性能 SLA 校验")
+        } else {
+            fputs("[FAIL] 大文本并行扫描准确性与性能 SLA 校验\n", stderr)
+        }
+
+        // Test concurrency stress, corrupt config fallback, invalid regex resilience, and 0600 permissions
+        if runConcurrencyAndResilienceTest(scanner: scanner) {
+            passed += 1
+            print("[PASS] 并发压测、损坏配置恢复、非法正则容错与 0600 权限校验")
+        } else {
+            fputs("[FAIL] 并发压测、损坏配置恢复、非法正则容错与 0600 权限校验\n", stderr)
+        }
+
+        let total = cases.count + 9
         print("Self-test summary: \(passed)/\(total) passed.")
         return passed == total ? 0 : 1
     }
@@ -378,6 +402,124 @@ enum SelfTestRunner {
             }
         } else {
             return false
+        }
+
+        return true
+    }
+
+    private static func runOverlapArbitrationTest() -> Bool {
+        let lowRule = PIIRule(id: "low", name: "Low", category: "测试", pattern: ".", placeholder: "LOW", style: .placeholder, priority: 10, enabled: true)
+        let midRule = PIIRule(id: "mid", name: "Mid", category: "测试", pattern: ".", placeholder: "MID", style: .placeholder, priority: 50, enabled: true)
+        let highRule = PIIRule(id: "high", name: "High", category: "测试", pattern: ".", placeholder: "HIGH", style: .placeholder, priority: 100, enabled: true)
+
+        let hits: [Redactor.RawHit] = [
+            Redactor.RawHit(rule: lowRule, range: NSRange(location: 0, length: 10), matchedText: "0123456789"),
+            Redactor.RawHit(rule: highRule, range: NSRange(location: 4, length: 4), matchedText: "4567"),
+            Redactor.RawHit(rule: midRule, range: NSRange(location: 6, length: 6), matchedText: "6789ab"),
+            Redactor.RawHit(rule: lowRule, range: NSRange(location: 20, length: 5), matchedText: "klmno")
+        ]
+
+        let resolved = Redactor.resolveOverlaps(hits)
+        guard resolved.count == 2 else { return false }
+        return resolved[0].rule.id == "high"
+            && resolved[0].range == NSRange(location: 4, length: 4)
+            && resolved[1].rule.id == "low"
+            && resolved[1].range == NSRange(location: 20, length: 5)
+    }
+
+    private static func runLargePayloadParallelAndSLATest(scanner: ScannerService) -> Bool {
+        // 1. 256 KB multi-rule payload triggers parallel per-rule execution (>= 128 KB threshold)
+        let filler = String(repeating: "The quick brown fox jumps over the lazy dog. \n", count: 5500)
+        let payload = filler
+            + "🔒联系 13812345678 邮箱 ops@corp.example 内网 10.0.8.12 密钥 sk-proj-abcdefghijklmnopqrstuvwxyz123456\n"
+            + filler
+        let res = scanner.scan(payload, checkHotReload: false)
+        guard res.hasSensitiveData,
+              res.matches.count == 4,
+              res.redactedText.contains("138****5678"),
+              res.redactedText.contains("[EMAIL_1]"),
+              res.redactedText.contains("[IP_ADDR_1]"),
+              res.redactedText.contains("[API_KEY_1]"),
+              !res.redactedText.contains("13812345678"),
+              !res.redactedText.contains("sk-proj-abcdefghijklmnopqrstuvwxyz123456") else {
+            return false
+        }
+        let origNS = payload as NSString
+        let redNS = res.redactedText as NSString
+        for span in res.matches {
+            let oRange = NSRange(location: span.startUTF16, length: span.lengthUTF16)
+            let rRange = NSRange(location: span.redactedStartUTF16, length: span.redactedLengthUTF16)
+            guard NSMaxRange(oRange) <= origNS.length, origNS.substring(with: oRange) == span.matchedText else { return false }
+            guard NSMaxRange(rRange) <= redNS.length, redNS.substring(with: rRange) == span.replacementText else { return false }
+        }
+
+        // 2. 2 MB clean text in-process SLA check (< 150 ms)
+        let clean2MB = String(repeating: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n", count: 36_000)
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let cleanRes = scanner.scan(clean2MB, checkHotReload: false)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+        guard !cleanRes.hasSensitiveData, elapsedMs < 150.0 else {
+            fputs("  2 MB clean scan took \(String(format: "%.1f", elapsedMs)) ms (SLA < 150 ms)\n", stderr)
+            return false
+        }
+        return true
+    }
+
+    private static func runConcurrencyAndResilienceTest(scanner: ScannerService) -> Bool {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("privacy-guard-qa-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let configDir = tempDir.appendingPathComponent("config", isDirectory: true)
+        let logDir = tempDir.appendingPathComponent("logs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+
+        // 1. Corrupt config.json graceful fallback to defaults
+        let configURL = configDir.appendingPathComponent("config.json")
+        try? "{ invalid json".data(using: .utf8)?.write(to: configURL)
+
+        let services = AppServices(configDirectory: configDir, logDirectory: logDir, scanner: scanner)
+        guard services.configStore.config.enabled == true,
+              services.configStore.config.maxScanSizeKB == 2048 else {
+            return false
+        }
+
+        // 2. 64-iteration concurrent read/write/scan/audit stress
+        let sample = "并发压测 13900001111 test@example.com"
+        DispatchQueue.concurrentPerform(iterations: 64) { idx in
+            let res = services.scanner.scan(sample, checkHotReload: false)
+            if idx % 4 == 0 {
+                services.configStore.setMaxScanSizeKB((idx % 8 == 0) ? 2048 : 4096)
+            } else if idx % 4 == 1 {
+                services.auditLogger.record(action: "redacted", appBundleID: "com.test.app", appName: "TestApp", result: res)
+            } else {
+                _ = services.configStore.config.mode
+            }
+        }
+        services.shutdown()
+        Thread.sleep(forTimeInterval: 0.15)
+
+        // 3. Invalid regex resilience alongside valid custom rule
+        let extPath = tempDir.appendingPathComponent("pii-rules.json").path
+        let extEngine = RuleEngine(externalRulePath: extPath)
+        let badRule = PIIRule(id: "bad_regex", name: "Bad", category: "测试", pattern: "([unclosed", placeholder: "BAD", style: .placeholder, priority: 90, enabled: true)
+        let goodRule = PIIRule(id: "good_ticket", name: "Good", category: "测试", pattern: #"\bTKT-\d{5}\b"#, placeholder: "TICKET", style: .placeholder, priority: 70, enabled: true)
+        do {
+            try extEngine.saveExternalRules([badRule, goodRule])
+            let extScanner = ScannerService(ruleEngine: extEngine)
+            let extRes = extScanner.scan("工单 TKT-54321", checkHotReload: false)
+            guard extRes.hasSensitiveData, extRes.redactedText.contains("[TICKET_1]") else { return false }
+        } catch {
+            return false
+        }
+
+        // 4. Verify 0600 POSIX permissions on sensitive local files
+        for path in [configURL.path, services.auditLogger.logFileURL.path, extPath] {
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+                  let perms = attrs[.posixPermissions] as? Int,
+                  (perms & 0o777) == 0o600 else {
+                return false
+            }
         }
 
         return true

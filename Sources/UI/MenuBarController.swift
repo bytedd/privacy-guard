@@ -21,6 +21,16 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
     private var popoverCountdownTimer: Timer?
     private var lastEventSummaryProvider: (() -> String)? = nil
 
+    convenience init(services: AppServices) {
+        self.init(
+            configStore: services.configStore,
+            scanner: services.scanner,
+            appDiscovery: services.appDiscovery,
+            monitor: services.monitor,
+            auditLogger: services.auditLogger
+        )
+    }
+
     init(
         configStore: ConfigStore,
         scanner: ScannerService,
