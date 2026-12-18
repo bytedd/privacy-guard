@@ -16,6 +16,7 @@ final class MenuBarPopoverViewModel: ObservableObject {
     var onSelectMode: ((GuardMode) -> Void)?
     var onTestPopup: (() -> Void)?
     var onReloadRules: (() -> Void)?
+    var onHideMenuBarIcon: (() -> Void)?
     var onOpenConfigDir: (() -> Void)?
     var onOpenLogDir: (() -> Void)?
     var onOpenMainWindow: (() -> Void)?
@@ -160,6 +161,13 @@ struct MenuBarPopoverView: View {
                     symbol: "arrow.clockwise"
                 ) {
                     vm.onReloadRules?()
+                }
+
+                PopoverActionRow(
+                    title: l10n.t("隐藏菜单栏图标（纯后台）", "Hide Menu Bar Icon"),
+                    symbol: "eye.slash"
+                ) {
+                    vm.onHideMenuBarIcon?()
                 }
 
                 PopoverActionRow(

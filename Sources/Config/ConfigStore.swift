@@ -6,12 +6,13 @@ struct AppConfig: Codable {
     var autoDiscoverAIApps: Bool
     var maxScanSizeKB: Int                // 0 = unlimited; default 2048 (2 MB)
     var language: AppLanguage             // UI language ("zh-Hans" | "en")
-    var showMainWindowOnLoginLaunch: Bool // true = show main window on login launch (default); false = silent menu bar only
+    var showMainWindowOnLoginLaunch: Bool // true = show main window on login launch (default); false = silent background/menu bar
+    var showMenuBarIcon: Bool             // true = show status item in menu bar (default); false = completely silent background
     var monitoredApps: [String: String]   // bundleID -> displayName
     var disabledApps: [String]            // user explicitly unchecked bundleIDs
 
     enum CodingKeys: String, CodingKey {
-        case mode, enabled, autoDiscoverAIApps, maxScanSizeKB, language, showMainWindowOnLoginLaunch, monitoredApps, disabledApps
+        case mode, enabled, autoDiscoverAIApps, maxScanSizeKB, language, showMainWindowOnLoginLaunch, showMenuBarIcon, monitoredApps, disabledApps
     }
 
     init(
@@ -21,6 +22,7 @@ struct AppConfig: Codable {
         maxScanSizeKB: Int = 2048,
         language: AppLanguage = AppLanguage.systemDefault,
         showMainWindowOnLoginLaunch: Bool = true,
+        showMenuBarIcon: Bool = true,
         monitoredApps: [String: String],
         disabledApps: [String]
     ) {
@@ -30,6 +32,7 @@ struct AppConfig: Codable {
         self.maxScanSizeKB = maxScanSizeKB
         self.language = language
         self.showMainWindowOnLoginLaunch = showMainWindowOnLoginLaunch
+        self.showMenuBarIcon = showMenuBarIcon
         self.monitoredApps = monitoredApps
         self.disabledApps = disabledApps
     }
@@ -43,6 +46,7 @@ struct AppConfig: Codable {
         self.maxScanSizeKB = try c.decodeIfPresent(Int.self, forKey: .maxScanSizeKB) ?? def.maxScanSizeKB
         self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? def.language
         self.showMainWindowOnLoginLaunch = try c.decodeIfPresent(Bool.self, forKey: .showMainWindowOnLoginLaunch) ?? def.showMainWindowOnLoginLaunch
+        self.showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? def.showMenuBarIcon
         self.monitoredApps = try c.decodeIfPresent([String: String].self, forKey: .monitoredApps) ?? def.monitoredApps
         self.disabledApps = try c.decodeIfPresent([String].self, forKey: .disabledApps) ?? def.disabledApps
     }
@@ -55,6 +59,7 @@ struct AppConfig: Codable {
             maxScanSizeKB: 2048,
             language: AppLanguage.systemDefault,
             showMainWindowOnLoginLaunch: true,
+            showMenuBarIcon: true,
             monitoredApps: [
                 "com.openai.codex": "Codex",
                 "com.openai.chat": "ChatGPT",
@@ -171,6 +176,13 @@ final class ConfigStore {
     func setShowMainWindowOnLoginLaunch(_ show: Bool) {
         lock.lock()
         _config.showMainWindowOnLoginLaunch = show
+        lock.unlock()
+        save()
+    }
+
+    func setShowMenuBarIcon(_ show: Bool) {
+        lock.lock()
+        _config.showMenuBarIcon = show
         lock.unlock()
         save()
     }

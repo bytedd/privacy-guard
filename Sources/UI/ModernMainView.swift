@@ -83,6 +83,7 @@ final class MainViewModel: ObservableObject {
     @Published var maxScanSizeKB: Int = 2048
     @Published var launchAtLogin: Bool = false
     @Published var showMainWindowOnLoginLaunch: Bool = true
+    @Published var showMenuBarIcon: Bool = true
     @Published var autoDiscoverAIApps: Bool = true
     @Published var language: AppLanguage = LocalizationManager.shared.language
 
@@ -223,6 +224,7 @@ final class MainViewModel: ObservableObject {
         autoDiscoverAIApps = configStore.config.autoDiscoverAIApps
         language = configStore.config.language
         showMainWindowOnLoginLaunch = configStore.config.showMainWindowOnLoginLaunch
+        showMenuBarIcon = configStore.config.showMenuBarIcon
         monitoredAppCount = configStore.config.monitoredApps.count
         activeRuleCount = scanner.ruleEngine.compiledRules.count
         auditEventCount = auditLogger.eventCount
@@ -441,6 +443,12 @@ final class MainViewModel: ObservableObject {
     func setShowMainWindowOnLoginLaunch(_ show: Bool) {
         configStore.setShowMainWindowOnLoginLaunch(show)
         showMainWindowOnLoginLaunch = show
+        onStateChanged?()
+    }
+
+    func setShowMenuBarIcon(_ show: Bool) {
+        configStore.setShowMenuBarIcon(show)
+        showMenuBarIcon = show
         onStateChanged?()
     }
 
@@ -784,16 +792,45 @@ private struct GeneralSettingsDetailView: View {
                     }
                 }
 
-                Picker(l10n.t("自启后界面行为", "On Login Launch"), selection: Binding(
+                Toggle(isOn: Binding(
                     get: { vm.showMainWindowOnLoginLaunch },
                     set: { vm.setShowMainWindowOnLoginLaunch($0) }
                 )) {
-                    Text(l10n.t("弹出主界面（默认）", "Open Main Window (Default)")).tag(true)
-                    Text(l10n.t("不弹出主界面（仅菜单栏静默）", "Stay in Menu Bar (Silent)")).tag(false)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.t("自启后显示主界面", "Show Main Window on Login Launch"))
+                        Text(l10n.t("关闭后，开机自启时不会自动弹出主窗口", "When off, login launch stays hidden without opening the main window"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .disabled(!vm.launchAtLogin)
+
+                Toggle(isOn: Binding(
+                    get: { vm.showMenuBarIcon },
+                    set: { vm.setShowMenuBarIcon($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.t("在菜单栏显示图标", "Show Icon in Menu Bar"))
+                        Text(l10n.t(
+                            "关闭后将完全后台静默运行，不在菜单栏展示；需要时从「应用程序」重新打开即可",
+                            "When off, runs completely silently in the background with no menu bar icon; reopen from Applications anytime"
+                        ))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             } header: {
                 Text(l10n.t("语言与系统集成", "Language & System"))
+            } footer: {
+                Text(l10n.t(
+                    "同时关闭「自启后显示主界面」和「在菜单栏显示图标」即可实现开机纯后台静默运行。从应用程序重新打开可随时恢复主界面，点击「退出」或 ⌘Q 将彻底退出程序。",
+                    "Turn off both toggles above for completely invisible background launch at login. Reopen from Applications anytime, and Quit or ⌘Q always exits completely."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .formStyle(.grouped)

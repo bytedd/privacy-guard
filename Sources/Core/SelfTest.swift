@@ -237,6 +237,7 @@ enum SelfTestRunner {
         return decoded.mode == .silentRedact
             && decoded.maxScanSizeKB == 2048
             && decoded.showMainWindowOnLoginLaunch == true
+            && decoded.showMenuBarIcon == true
             && decoded.monitoredApps["com.openai.chat"] == "ChatGPT"
             && decoded.disabledApps == ["com.openai.codex"]
     }
@@ -310,6 +311,17 @@ enum SelfTestRunner {
         guard !AppDelegate.shouldStartInBackground(launchInBackgroundArg: false, launchedAsLoginItem: true, showMainWindowOnLoginLaunch: true) else { return false }
         guard !AppDelegate.shouldStartInBackground(launchInBackgroundArg: false, launchedAsLoginItem: false, showMainWindowOnLoginLaunch: false) else { return false }
         guard AppDelegate.shouldStartInBackground(launchInBackgroundArg: true, launchedAsLoginItem: false, showMainWindowOnLoginLaunch: true) else { return false }
+
+        guard vm.showMenuBarIcon == true else { return false }
+        vm.setShowMenuBarIcon(false)
+        guard vm.showMenuBarIcon == false else { return false }
+        configStore.flushPendingSaves()
+        let reloadedMenuBarOff = ConfigStore(directory: tempDir.appendingPathComponent("config", isDirectory: true))
+        guard reloadedMenuBarOff.config.showMenuBarIcon == false else { return false }
+        vm.setShowMenuBarIcon(true)
+        configStore.flushPendingSaves()
+        let reloadedMenuBarOn = ConfigStore(directory: tempDir.appendingPathComponent("config", isDirectory: true))
+        guard reloadedMenuBarOn.config.showMenuBarIcon == true else { return false }
 
         // 5. Rule category filter
         vm.selectedRuleCategory = "密钥凭证"

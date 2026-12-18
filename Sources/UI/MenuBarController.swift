@@ -56,7 +56,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
         wirePopoverActions()
         self.monitor.delegate = self
 
-        refreshIconFromState()
+        setMenuBarVisible(configStore.config.showMenuBarIcon)
         syncPopoverModel()
     }
 
@@ -65,8 +65,21 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
         stopPopoverCountdownTimer()
     }
 
+    func setMenuBarVisible(_ visible: Bool) {
+        if !visible && popover.isShown {
+            closePopover()
+        }
+        statusItem.isVisible = visible
+        if visible {
+            updateStatusIcon(state: monitor.isPaused ? .paused : .active)
+        }
+    }
+
     func refreshIconFromState() {
-        updateStatusIcon(state: monitor.isPaused ? .paused : .active)
+        setMenuBarVisible(configStore.config.showMenuBarIcon)
+        if configStore.config.showMenuBarIcon {
+            updateStatusIcon(state: monitor.isPaused ? .paused : .active)
+        }
         syncPopoverModel()
     }
 
@@ -248,6 +261,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
             self.onDataUpdated?()
         }
 
+        popoverVM.onHideMenuBarIcon = { [weak self] in
+            guard let self = self else { return }
+            self.configStore.setShowMenuBarIcon(false)
+            self.setMenuBarVisible(false)
+            self.onDataUpdated?()
+        }
+
         popoverVM.onOpenConfigDir = { [weak self] in
             guard let self = self else { return }
             self.closePopover()
@@ -266,8 +286,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate, ClipboardMonitorDele
         }
 
         popoverVM.onQuit = { [weak self] in
-            self?.closePopover()
-            self?.monitor.stop()
+            guard let self = self else { return }
+            self.closePopover()
+            self.stopGlobalClickMonitor()
+            self.stopPopoverCountdownTimer()
+            self.monitor.stop()
+            self.configStore.flushPendingSaves()
+            // Truly terminate the process (does not revert to silent background mode).
             NSApp.terminate(nil)
         }
     }
